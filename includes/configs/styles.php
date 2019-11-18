@@ -33,6 +33,12 @@ return [
 		'src'    => HP_CORE_URL . '/assets/css/slick.min.css',
 	],
 
+	'flatpickr'         => [
+		'handle' => 'flatpickr',
+		'src'    => HP_CORE_URL . '/assets/css/flatpickr.min.css',
+		'scope'  => [ 'frontend', 'backend' ],
+	],
+
 	'jquery_ui'         => [
 		'handle' => 'jquery-ui',
 		'src'    => HP_CORE_URL . '/assets/css/jquery-ui.min.css',
