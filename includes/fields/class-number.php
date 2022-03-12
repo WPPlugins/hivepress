@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Number field class.
- *
- * @class Number
+ * Number.
  */
 class Number extends Field {
 
@@ -36,21 +34,21 @@ class Number extends Field {
 	/**
 	 * Minimum value.
 	 *
-	 * @var int
+	 * @var float
 	 */
 	protected $min_value;
 
 	/**
 	 * Maximum value.
 	 *
-	 * @var int
+	 * @var float
 	 */
 	protected $max_value;
 
 	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Field meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -139,7 +137,7 @@ class Number extends Field {
 	}
 
 	/**
-	 * Gets field display value.
+	 * Gets field value for display.
 	 *
 	 * @return mixed
 	 */
@@ -180,12 +178,12 @@ class Number extends Field {
 		if ( parent::validate() && ! is_null( $this->value ) ) {
 			if ( ! is_null( $this->min_value ) && $this->value < $this->min_value ) {
 				/* translators: 1: field label, 2: number. */
-				$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be lower than %2$s.', 'hivepress' ), $this->label, hp\format_number( $this->min_value ) ) );
+				$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be lower than %2$s.', 'hivepress' ), $this->get_label( true ), hp\format_number( $this->min_value ) ) );
 			}
 
 			if ( ! is_null( $this->max_value ) && $this->value > $this->max_value ) {
 				/* translators: 1: field label, 2: number. */
-				$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be greater than %2$s.', 'hivepress' ), $this->label, hp\format_number( $this->max_value ) ) );
+				$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be greater than %2$s.', 'hivepress' ), $this->get_label( true ), hp\format_number( $this->max_value ) ) );
 			}
 		}
 

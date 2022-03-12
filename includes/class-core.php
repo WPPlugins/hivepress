@@ -14,53 +14,51 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * HivePress core class.
- *
- * @class Core
  */
 final class Core {
 
 	/**
-	 * The single instance of the class.
+	 * The single class instance.
 	 *
 	 * @var Core
 	 */
 	protected static $instance;
 
 	/**
-	 * Array of HivePress extensions.
+	 * HivePress extensions.
 	 *
 	 * @var array
 	 */
 	protected $extensions = [];
 
 	/**
-	 * Array of HivePress configurations.
+	 * HivePress configurations.
 	 *
 	 * @var array
 	 */
 	protected $configs = [];
 
 	/**
-	 * Array of HivePress objects.
+	 * HivePress objects.
 	 *
 	 * @var array
 	 */
 	protected $objects = [];
 
 	/**
-	 * Array of HivePress classes.
+	 * HivePress classes.
 	 *
 	 * @var array
 	 */
 	protected $classes = [];
 
 	/**
-	 * Forbid cloning instance.
+	 * Forbid cloning instances.
 	 */
 	protected function __clone() {}
 
 	/**
-	 * Forbid unserializing instance.
+	 * Forbids unserializing instances.
 	 *
 	 * @throws \BadMethodCallException Invalid method.
 	 */
@@ -90,7 +88,7 @@ final class Core {
 	}
 
 	/**
-	 * Ensures only one instance is loaded.
+	 * Returns the single class instance.
 	 *
 	 * @see hivepress()
 	 * @return Core
@@ -104,7 +102,7 @@ final class Core {
 	}
 
 	/**
-	 * Autoloads classes.
+	 * Autoloads HivePress classes.
 	 *
 	 * @param string $class Class name.
 	 */
@@ -134,7 +132,7 @@ final class Core {
 	}
 
 	/**
-	 * Activates HivePress.
+	 * Activates HivePress plugin.
 	 */
 	public static function activate() {
 
@@ -143,30 +141,28 @@ final class Core {
 	}
 
 	/**
-	 * Deactivates HivePress.
+	 * Deactivates HivePress plugin.
 	 */
 	public static function deactivate() {
 
 		/**
-		 * Fires on HivePress deactivation.
+		 * Fires when HivePress plugin is deactivated.
 		 *
-		 * @action /deactivate
-		 * @description Fires on HivePress deactivation.
+		 * @hook hivepress/v1/deactivate
 		 */
 		do_action( 'hivepress/v1/deactivate' );
 	}
 
 	/**
-	 * Installs HivePress.
+	 * Installs HivePress plugin.
 	 */
 	public function install() {
 		if ( get_option( 'hp_core_activated' ) || count( $this->extensions ) !== absint( get_option( 'hp_extensions_number' ) ) ) {
 
 			/**
-			 * Fires on HivePress activation.
+			 * Fires when HivePress plugin is activated.
 			 *
-			 * @action /activate
-			 * @description Fires on HivePress activation.
+			 * @hook hivepress/v1/activate
 			 */
 			do_action( 'hivepress/v1/activate' );
 
@@ -191,11 +187,10 @@ final class Core {
 			if ( get_option( 'hp_core_version' ) ) {
 
 				/**
-				 * Fires on HivePress update.
+				 * Fires when HivePress plugin is updated.
 				 *
-				 * @action /update
-				 * @description Fires on HivePress update.
-				 * @param string $version Old version.
+				 * @hook hivepress/v1/update
+				 * @param {string} $version Previous version.
 				 */
 				do_action( 'hivepress/v1/update', get_option( 'hp_core_version' ) );
 			}
@@ -206,7 +201,7 @@ final class Core {
 	}
 
 	/**
-	 * Setups HivePress.
+	 * Setups HivePress plugin.
 	 */
 	public function setup() {
 
@@ -226,25 +221,24 @@ final class Core {
 		$this->get_components();
 
 		/**
-		 * Fires on HivePress setup.
+		 * Fires when HivePress plugin is set up.
 		 *
-		 * @action /setup
-		 * @description Fires on HivePress setup.
+		 * @hook hivepress/v1/setup
 		 */
 		do_action( 'hivepress/v1/setup' );
 	}
 
 	/**
-	 * Setups extensions.
+	 * Setups HivePress extensions.
 	 */
 	protected function setup_extensions() {
 
 		/**
-		 * Filters HivePress extensions.
+		 * Filters the directory paths of HivePress extensions. You can register a new extension by adding its directory path to the filtered array.
 		 *
-		 * @filter /extensions
-		 * @description Filters HivePress extensions.
-		 * @param array $extensions Extension paths or arguments. If you add a new directory path HivePress will treat it like an extension.
+		 * @hook hivepress/v1/extensions
+		 * @param {array} $paths Directory paths.
+		 * @return {array} Directory paths.
 		 */
 		$extensions = apply_filters( 'hivepress/v1/extensions', [ dirname( HP_FILE ) ] );
 
@@ -290,7 +284,7 @@ final class Core {
 	}
 
 	/**
-	 * Loads textdomains.
+	 * Loads text domains.
 	 */
 	protected function load_textdomains() {
 		foreach ( $this->get_paths() as $dir ) {
@@ -302,7 +296,7 @@ final class Core {
 	}
 
 	/**
-	 * Loads packages.
+	 * Loads Composer packages.
 	 */
 	protected function load_packages() {
 		foreach ( $this->get_paths() as $dir ) {
@@ -315,12 +309,12 @@ final class Core {
 	}
 
 	/**
-	 * Routes methods.
+	 * Catches calls to undefined methods.
 	 *
 	 * @param string $name Method name.
 	 * @param array  $args Method arguments.
 	 * @throws \BadMethodCallException Invalid method.
-	 * @return array
+	 * @return mixed
 	 */
 	public function __call( $name, $args ) {
 		if ( strpos( $name, 'get_' ) === 0 ) {
@@ -377,17 +371,17 @@ final class Core {
 	}
 
 	/**
-	 * Routes properties.
+	 * Catches getting undefined properties.
 	 *
 	 * @param string $name Property name.
-	 * @return object
+	 * @return mixed
 	 */
 	public function __get( $name ) {
 		return hp\get_array_value( $this->get_components(), $name );
 	}
 
 	/**
-	 * Gets HivePress paths.
+	 * Gets HivePress filepaths.
 	 *
 	 * @return array
 	 */
@@ -398,61 +392,60 @@ final class Core {
 	/**
 	 * Gets HivePress configuration.
 	 *
-	 * @param string $type Configuration type.
+	 * @param string $name Configuration name.
 	 * @return array
 	 */
-	public function get_config( $type ) {
-		if ( ! isset( $this->configs[ $type ] ) ) {
-			$this->configs[ $type ] = [];
+	public function get_config( $name ) {
+		if ( ! isset( $this->configs[ $name ] ) ) {
+			$this->configs[ $name ] = [];
 
 			foreach ( $this->get_paths() as $dir ) {
-				$filepath = $dir . '/includes/configs/' . hp\sanitize_slug( $type ) . '.php';
+				$filepath = $dir . '/includes/configs/' . hp\sanitize_slug( $name ) . '.php';
 
 				if ( file_exists( $filepath ) ) {
-					$this->configs[ $type ] = hp\merge_arrays( $this->configs[ $type ], include $filepath );
+					$this->configs[ $name ] = hp\merge_arrays( $this->configs[ $name ], include $filepath );
 				}
 			}
 
 			/**
-			 * Filters HivePress configuration.
+			 * Filters HivePress configuration. The dynamic part of the hook refers to the configuration name (e.g. `post_types`, `taxonomies`, `meta_boxes`). You can check the available configurations in the `includes/configs` directory of HivePress.
 			 *
-			 * @filter /{$config}
-			 * @description Filters HivePress configuration.
-			 * @param string $config Configuration type. Possible values: "image_sizes", "meta_boxes", "post_types", "scripts", "settings", "styles", "taxonomies", "strings".
-			 * @param array $args Configuration arguments.
+			 * @hook hivepress/v1/{config_name}
+			 * @param {array} $config Configuration array.
+			 * @return {array} Configuration array.
 			 */
-			$this->configs[ $type ] = apply_filters( 'hivepress/v1/' . $type, $this->configs[ $type ] );
+			$this->configs[ $name ] = apply_filters( 'hivepress/v1/' . $name, $this->configs[ $name ] );
 		}
 
-		return $this->configs[ $type ];
+		return $this->configs[ $name ];
 	}
 
 	/**
 	 * Gets HivePress classes.
 	 *
-	 * @param string $type Class type.
+	 * @param string $namespace Class namespace.
 	 * @return array
 	 */
-	public function get_classes( $type ) {
-		if ( ! isset( $this->classes[ $type ] ) ) {
-			$this->classes[ $type ] = [];
+	public function get_classes( $namespace ) {
+		if ( ! isset( $this->classes[ $namespace ] ) ) {
+			$this->classes[ $namespace ] = [];
 
 			foreach ( $this->get_paths() as $dir ) {
-				foreach ( glob( $dir . '/includes/' . $type . '/*.php' ) as $filepath ) {
+				foreach ( glob( $dir . '/includes/' . $namespace . '/*.php' ) as $filepath ) {
 
 					// Get name.
 					$name = str_replace( '-', '_', preg_replace( '/^class-/', '', basename( $filepath, '.php' ) ) );
 
 					// Get class.
-					$class = '\HivePress\\' . $type . '\\' . $name;
+					$class = '\HivePress\\' . $namespace . '\\' . $name;
 
 					if ( class_exists( $class ) && ! ( new \ReflectionClass( $class ) )->isAbstract() ) {
-						$this->classes[ $type ][ $name ] = $class;
+						$this->classes[ $namespace ][ $name ] = $class;
 					}
 				}
 			}
 		}
 
-		return $this->classes[ $type ];
+		return $this->classes[ $namespace ];
 	}
 }

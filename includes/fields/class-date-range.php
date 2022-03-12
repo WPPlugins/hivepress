@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Date range field class.
- *
- * @class Date_Range
+ * Date range.
  */
 class Date_Range extends Date {
 
@@ -34,23 +32,30 @@ class Date_Range extends Date {
 	protected $max_field;
 
 	/**
-	 * Minimum length.
+	 * Minimum number of days.
 	 *
 	 * @var int
 	 */
 	protected $min_length;
 
 	/**
-	 * Maximum length.
+	 * Maximum number of days.
 	 *
 	 * @var int
 	 */
 	protected $max_length;
 
 	/**
+	 * Marked date ranges.
+	 *
+	 * @var array
+	 */
+	protected $ranges = [];
+
+	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Field meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -78,7 +83,7 @@ class Date_Range extends Date {
 	}
 
 	/**
-	 * Gets field display value.
+	 * Gets field value for display.
 	 *
 	 * @return mixed
 	 */
@@ -89,7 +94,7 @@ class Date_Range extends Date {
 	}
 
 	/**
-	 * Adds field filter.
+	 * Adds SQL filter.
 	 */
 	protected function add_filter() {
 		parent::add_filter();
@@ -174,6 +179,10 @@ class Date_Range extends Date {
 
 		if ( ! is_null( $this->max_length ) ) {
 			$field_args['attributes']['data-max-length'] = $this->max_length;
+		}
+
+		if ( $this->ranges ) {
+			$field_args['attributes']['data-ranges'] = hp\esc_json( wp_json_encode( $this->ranges ) );
 		}
 
 		// Render date field.

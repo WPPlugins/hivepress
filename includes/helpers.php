@@ -208,7 +208,7 @@ function merge_trees( $parent_tree, $child_tree, $tree_key = null, $node_key = n
 }
 
 /**
- * Sorts array by custom order.
+ * Sorts array by a custom order.
  *
  * @param array $array Source array.
  * @return array
@@ -230,7 +230,7 @@ function sort_array( $array ) {
 }
 
 /**
- * Gets class name.
+ * Gets a short class name.
  *
  * @param string $class Class name.
  * @return string
@@ -240,7 +240,7 @@ function get_class_name( $class ) {
 }
 
 /**
- * Gets class parents.
+ * Gets parent classes including a child.
  *
  * @param string $class Class name.
  * @return array
@@ -250,7 +250,7 @@ function get_class_parents( $class ) {
 }
 
 /**
- * Checks object class.
+ * Checks if object is a class instance.
  *
  * @param object $object Class object.
  * @param string $class Class name.
@@ -261,11 +261,11 @@ function is_class_instance( $object, $class ) {
 }
 
 /**
- * Creates class instance.
+ * Creates a class instance.
  *
  * @param string $class Class name.
  * @param array  $args Instance arguments.
- * @return mixed
+ * @return object
  */
 function create_class_instance( $class, $args = [] ) {
 	if ( class_exists( $class ) && ! ( new \ReflectionClass( $class ) )->isAbstract() ) {
@@ -282,7 +282,7 @@ function create_class_instance( $class, $args = [] ) {
 }
 
 /**
- * Calls class method.
+ * Calls a class method.
  *
  * @param string $class Class name.
  * @param string $method Method name.
@@ -310,10 +310,18 @@ function replace_tokens( $tokens, $text ) {
 			$fields = get_last_array_value( $matches );
 
 			if ( $fields ) {
-				foreach ( $value->_get_fields() as $field ) {
-					if ( in_array( $field->get_name(), $fields, true ) ) {
-						$text = str_replace( '%' . $name . '.' . $field->get_name() . '%', $field->display(), $text );
+				foreach ( $fields as $field_name ) {
+					$field_value = null;
+
+					$field = get_array_value( $value->_get_fields(), $field_name );
+
+					if ( $field ) {
+						$field_value = $field->display();
+					} elseif ( method_exists( $value, 'display_' . $field_name ) ) {
+						$field_value = call_user_func( [ $value, 'display_' . $field_name ] );
 					}
+
+					$text = str_replace( '%' . $name . '.' . $field_name . '%', $field_value, $text );
 				}
 			}
 		} elseif ( ! is_array( $value ) ) {
@@ -352,7 +360,7 @@ function html_attributes( $attributes ) {
  * Escapes JSON.
  *
  * @param string $json JSON string.
- * @param bool   $html HTML flag.
+ * @param bool   $html Contains HTML?
  * @return string
  */
 function esc_json( $json, $html = false ) {
@@ -451,7 +459,7 @@ function is_plugin_active( $name ) {
 }
 
 /**
- * Checks REST request.
+ * Checks if the current request is REST.
  *
  * @return bool
  */
@@ -460,7 +468,7 @@ function is_rest() {
 }
 
 /**
- * Gets REST API response.
+ * Creates a REST API response.
  *
  * @param int   $code Error code.
  * @param array $data Response data.
@@ -482,10 +490,10 @@ function rest_response( $code, $data = null ) {
 }
 
 /**
- * Gets REST API error.
+ * Creates a REST API error.
  *
  * @param int   $code Error code.
- * @param array $errors Additional errors.
+ * @param array $errors Error messages.
  * @return WP_Rest_Response
  */
 function rest_error( $code, $errors = [] ) {
@@ -513,7 +521,7 @@ function rest_error( $code, $errors = [] ) {
 }
 
 /**
- * Gets column width.
+ * Gets the number of columns out of 12.
  *
  * @param int $number Columns number.
  * @return int
@@ -530,7 +538,7 @@ function get_column_width( $number ) {
 }
 
 /**
- * Checks shortcodes in text.
+ * Checks if text contains shortcodes.
  *
  * @param string $text Text to be checked.
  * @return bool

@@ -14,21 +14,19 @@ use HivePress\Fields;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Admin component class.
- *
- * @class Admin
+ * Implements integration with WordPress admin.
  */
 final class Admin extends Component {
 
 	/**
-	 * Array of meta boxes.
+	 * Meta boxes.
 	 *
 	 * @var array
 	 */
 	protected $meta_boxes = [];
 
 	/**
-	 * Array of post states.
+	 * Post states.
 	 *
 	 * @var array
 	 */
@@ -86,6 +84,9 @@ final class Admin extends Component {
 
 			// Render notices.
 			add_action( 'admin_notices', [ $this, 'render_notices' ] );
+
+			// Render footer.
+			add_action( 'admin_footer', [ $this, 'render_footer' ] );
 		}
 
 		parent::__construct( $args );
@@ -126,6 +127,17 @@ final class Admin extends Component {
 		add_submenu_page( 'hp_settings', hivepress()->translator->get_string( 'settings' ) . $title, hivepress()->translator->get_string( 'settings' ), 'manage_options', 'hp_settings', [ $this, 'render_settings' ], 0 );
 		add_submenu_page( 'hp_settings', esc_html__( 'Themes', 'hivepress' ) . $title, esc_html__( 'Themes', 'hivepress' ), 'install_themes', 'hp_themes', [ $this, 'render_themes' ] );
 		add_submenu_page( 'hp_settings', esc_html__( 'Extensions', 'hivepress' ) . $title, esc_html__( 'Extensions', 'hivepress' ), 'install_plugins', 'hp_extensions', [ $this, 'render_extensions' ] );
+
+		// Add counts.
+		foreach ( $menu as $item_index => $item_args ) {
+			if ( isset( $item_args[2] ) && strpos( $item_args[2], 'edit.php?post_type=hp_' ) === 0 ) {
+				$item_count = wp_count_posts( hp\get_last_array_value( explode( '=', $item_args[2] ) ) );
+
+				if ( property_exists( $item_count, 'pending' ) && $item_count->pending ) {
+					$menu[ $item_index ][0] .= ' <span class="update-plugins count-' . esc_attr( $item_count->pending ) . '"><span class="plugin-count">' . esc_html( $item_count->pending ) . '</span></span>';
+				}
+			}
+		}
 	}
 
 	/**
@@ -165,7 +177,7 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Routes methods.
+	 * Catches calls to undefined methods.
 	 *
 	 * @param string $name Method name.
 	 * @param array  $args Method arguments.
@@ -459,7 +471,7 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets settings tabs.
+	 * Gets settings page tabs.
 	 *
 	 * @return array
 	 */
@@ -473,9 +485,9 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets current settings tab.
+	 * Gets current settings page tab.
 	 *
-	 * @return mixed
+	 * @return string
 	 */
 	protected function get_settings_tab() {
 		$current_tab = null;
@@ -495,7 +507,7 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets themes.
+	 * Gets HivePress themes.
 	 *
 	 * @return array
 	 */
@@ -614,7 +626,7 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets extensions.
+	 * Gets HivePress extensions.
 	 *
 	 * @param string $status Extensions status.
 	 * @return array
@@ -762,7 +774,7 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets extensions tabs.
+	 * Gets extensions page tabs.
 	 *
 	 * @return array
 	 */
@@ -808,9 +820,9 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Gets current extensions tab.
+	 * Gets current extensions page tab.
 	 *
-	 * @return mixed
+	 * @return string
 	 */
 	protected function get_extensions_tab() {
 		$current_tab = null;
@@ -881,12 +893,11 @@ final class Admin extends Component {
 				if ( in_array( $screen, (array) hp\prefix( $args['screen'] ), true ) ) {
 
 					/**
-					 * Filters meta box arguments.
+					 * Filters meta box properties. The dynamic part of the hook refers to the meta box name (e.g. `listing_settings`). You can check the available meta boxes in the `includes/configs/meta-boxes.php` file of HivePress.
 					 *
-					 * @filter /meta_boxes/{$name}
-					 * @description Filters meta box arguments.
-					 * @param string $name Meta box name.
-					 * @param array $args Meta box arguments.
+					 * @hook hivepress/v1/meta_boxes/{meta_box_name}
+					 * @param {array} $props Meta box properties.
+					 * @return {array} Meta box properties.
 					 */
 					$args = apply_filters( 'hivepress/v1/meta_boxes/' . $name, array_merge( $args, [ 'name' => $name ] ) );
 
@@ -1063,7 +1074,7 @@ final class Admin extends Component {
 
 			// Render fields.
 			if ( $meta_box['fields'] ) {
-				$output .= '<table class="form-table hp-form" data-model="' . esc_attr( hp\unprefix( $post->post_type ) ) . '" data-id="' . esc_attr( $post->ID ) . '">';
+				$output .= '<table class="form-table hp-form hp-form--table" data-model="' . esc_attr( hp\unprefix( $post->post_type ) ) . '" data-id="' . esc_attr( $post->ID ) . '">';
 
 				foreach ( hp\sort_array( $meta_box['fields'] ) as $field_name => $field_args ) {
 
@@ -1251,7 +1262,7 @@ final class Admin extends Component {
 
 					// Get field attributes.
 					$attributes = [
-						'class' => 'form-field',
+						'class' => 'form-field hp-form--table',
 					];
 
 					if ( $field->get_arg( '_parent' ) ) {
@@ -1349,9 +1360,9 @@ final class Admin extends Component {
 	}
 
 	/**
-	 * Renders links.
+	 * Renders plugin links.
 	 *
-	 * @param array $links Links.
+	 * @param array $links Plugin links.
 	 * @return array
 	 */
 	public function render_links( $links ) {
@@ -1413,11 +1424,11 @@ final class Admin extends Component {
 		}
 
 		/**
-		 * Filters admin notices.
+		 * Filters the WordPress admin area notices.
 		 *
-		 * @filter /admin_notices
-		 * @description Filters admin notices.
-		 * @param array $notices Admin notices.
+		 * @hook hivepress/v1/admin_notices
+		 * @param {array} $notices Notice configurations.
+		 * @return {array} Notice configurations.
 		 */
 		$notices = apply_filters( 'hivepress/v1/admin_notices', $notices );
 
@@ -1519,5 +1530,12 @@ final class Admin extends Component {
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Renders footer.
+	 */
+	public function render_footer() {
+		echo hivepress()->request->get_context( 'admin_footer' );
 	}
 }

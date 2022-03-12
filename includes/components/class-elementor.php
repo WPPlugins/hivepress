@@ -14,9 +14,7 @@ use HivePress\Integrations;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Elementor component class.
- *
- * @class Elementor
+ * Implements integration with Elementor.
  */
 final class Elementor extends Component {
 
@@ -48,7 +46,7 @@ final class Elementor extends Component {
 	}
 
 	/**
-	 * Registers categories.
+	 * Registers widget categories.
 	 *
 	 * @param object $manager Category manager.
 	 */
@@ -82,7 +80,7 @@ final class Elementor extends Component {
 	/**
 	 * Sets preview mode.
 	 *
-	 * @param bool $preview Preview flag.
+	 * @param bool $preview Is preview mode?
 	 * @return bool
 	 */
 	public function set_preview_mode( $preview ) {

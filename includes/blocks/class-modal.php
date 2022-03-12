@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Modal block class.
- *
- * @class Modal
+ * Renders a modal window.
  */
 class Modal extends Container {
 
@@ -86,5 +84,20 @@ class Modal extends Container {
 		);
 
 		parent::boot();
+	}
+
+	/**
+	 * Renders block HTML.
+	 *
+	 * @return string
+	 */
+	public function render() {
+		$output = parent::render();
+
+		if ( is_admin() ) {
+			hivepress()->request->set_context( 'admin_footer', hivepress()->request->get_context( 'admin_footer' ) . $output );
+		} else {
+			return $output;
+		}
 	}
 }

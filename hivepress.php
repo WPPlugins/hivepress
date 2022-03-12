@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HivePress
  * Description: Multipurpose directory, listing & classifieds plugin.
- * Version: 1.5.13
+ * Version: 1.5.14
  * Author: HivePress
  * Author URI: https://hivepress.io/
  * Text Domain: hivepress
@@ -23,7 +23,7 @@ if ( ! defined( 'HP_FILE' ) ) {
 require_once __DIR__ . '/includes/class-core.php';
 
 /**
- * Returns the core instance.
+ * Returns HivePress core instance.
  *
  * @return HivePress\Core
  */

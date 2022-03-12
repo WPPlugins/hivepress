@@ -15,8 +15,6 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Abstract model class.
- *
- * @class Model
  */
 abstract class Model {
 	use Traits\Mutator {
@@ -59,7 +57,7 @@ abstract class Model {
 	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Model meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -73,12 +71,11 @@ abstract class Model {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters model meta.
+			 * Filters the model class meta. The class meta stores properties related to the model type rather than a specific model object. The dynamic part of the hook refers to the model name (e.g. `listing`). You can check the available models in the `includes/models` directory of HivePress.
 			 *
-			 * @filter /models/{$name}/meta
-			 * @description Filters model meta.
-			 * @param string $name Model name.
-			 * @param array $meta Model meta.
+			 * @hook hivepress/v1/models/{model_name}/meta
+			 * @param {array} $meta Class meta values.
+			 * @return {array} Class meta values.
 			 */
 			$meta = apply_filters( 'hivepress/v1/models/' . hp\get_class_name( $class ) . '/meta', $meta );
 		}
@@ -98,13 +95,12 @@ abstract class Model {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters model arguments.
+			 * Filters the model properties. The dynamic part of the hook refers to the model name (e.g. `listing`). You can check the available models in the `includes/models` directory of HivePress.
 			 *
-			 * @filter /models/{$name}
-			 * @description Filters model arguments.
-			 * @param string $name Model name.
-			 * @param array $args Model arguments.
-			 * @param object $object Model object.
+			 * @hook hivepress/v1/models/{model_name}
+			 * @param {array} $props Model properties.
+			 * @param {object} $model Model object.
+			 * @return {array} Model properties.
 			 */
 			$args = apply_filters( 'hivepress/v1/models/' . hp\get_class_name( $class ), $args, $this );
 		}
@@ -142,6 +138,9 @@ abstract class Model {
 				}
 			}
 
+			// Set context.
+			$args['context']['model'] = static::_get_meta( 'name' );
+
 			// Create field.
 			$field = hp\create_class_instance( '\HivePress\Fields\\' . $args['type'], [ array_merge( $args, [ 'name' => $name ] ) ] );
 
@@ -153,7 +152,7 @@ abstract class Model {
 	}
 
 	/**
-	 * Gets model fields.
+	 * Gets object fields.
 	 *
 	 * @return array
 	 */
@@ -162,7 +161,7 @@ abstract class Model {
 	}
 
 	/**
-	 * Routes static methods.
+	 * Catches calls to undefined static methods.
 	 *
 	 * @param string $name Method name.
 	 * @param array  $args Method arguments.
@@ -180,7 +179,7 @@ abstract class Model {
 	}
 
 	/**
-	 * Routes methods.
+	 * Catches calls to undefined methods.
 	 *
 	 * @param string $name Method name.
 	 * @param array  $args Method arguments.
@@ -293,7 +292,7 @@ abstract class Model {
 	 *
 	 * @param string $name Field name.
 	 * @param array  $args Field arguments.
-	 * @param bool   $display Display flag.
+	 * @param bool   $display Format value for display?
 	 * @return mixed
 	 */
 	final protected function _get_value( $name, $args = [], $display = false ) {
@@ -394,13 +393,12 @@ abstract class Model {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters model fields.
+			 * Filters model fields. At the time of this hook the model object ID is already available. The dynamic part of the hook refers to the model name (e.g. `listing`). You can check the available models in the `includes/models` directory of HivePress.
 			 *
-			 * @filter /models/{$name}/fields
-			 * @description Filters model fields.
-			 * @param string $name Model name.
-			 * @param array $fields Model fields.
-			 * @param object $object Model object.
+			 * @hook hivepress/v1/models/{model_name}/fields
+			 * @param {array} $fields Model fields.
+			 * @param {object} $model Model object.
+			 * @return {array} Model fields.
 			 */
 			$fields = apply_filters( 'hivepress/v1/models/' . hp\get_class_name( $class ) . '/fields', $fields, $this );
 		}
@@ -519,13 +517,12 @@ abstract class Model {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters model errors.
+			 * Filters the model validation errors. With this hook, you can implement custom validation checks and add new error messages to the filtered array. The dynamic part of the hook refers to the model name (e.g. `listing`). You can check the available models in the `includes/models` directory of HivePress.
 			 *
-			 * @filter /models/{$name}/errors
-			 * @description Filters model errors.
-			 * @param string $name Model name.
-			 * @param array $errors Model errors.
-			 * @param object $object Model object.
+			 * @hook hivepress/v1/models/{model_name}/errors
+			 * @param {array} $errors Model errors.
+			 * @param {object} $model Model object.
+			 * @return {array} Model errors.
 			 */
 			$this->errors = apply_filters( 'hivepress/v1/models/' . hp\get_class_name( $class ) . '/errors', $this->errors, $this );
 		}

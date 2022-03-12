@@ -14,9 +14,7 @@ use HivePress\Blocks;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Template component class.
- *
- * @class Template
+ * Handles template rendering.
  */
 final class Template extends Component {
 
@@ -185,7 +183,7 @@ final class Template extends Component {
 	/**
 	 * Removes theme header.
 	 *
-	 * @param bool $display Display flag.
+	 * @param bool $display Display theme header?
 	 * @return bool
 	 */
 	public function remove_theme_header( $display ) {

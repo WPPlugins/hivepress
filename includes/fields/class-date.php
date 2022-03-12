@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Date field class.
- *
- * @class Date
+ * Date and time.
  */
 class Date extends Field {
 
@@ -27,28 +25,28 @@ class Date extends Field {
 	protected $placeholder;
 
 	/**
-	 * Date format.
+	 * Stored date format.
 	 *
 	 * @var string
 	 */
 	protected $format;
 
 	/**
-	 * Date display format.
+	 * Displayed date format.
 	 *
 	 * @var string
 	 */
 	protected $display_format;
 
 	/**
-	 * Minimum date.
+	 * Minimum available date.
 	 *
 	 * @var string
 	 */
 	protected $min_date;
 
 	/**
-	 * Maximum date.
+	 * Maximum available date.
 	 *
 	 * @var string
 	 */
@@ -62,28 +60,28 @@ class Date extends Field {
 	protected $disabled_dates = [];
 
 	/**
-	 * Disabled days.
+	 * Disabled days of the week.
 	 *
 	 * @var array
 	 */
 	protected $disabled_days = [];
 
 	/**
-	 * Date offset.
+	 * The number of days unavailable from today.
 	 *
 	 * @var int
 	 */
 	protected $offset;
 
 	/**
-	 * Date window.
+	 * The number of days available from today.
 	 *
 	 * @var int
 	 */
 	protected $window;
 
 	/**
-	 * Time flag.
+	 * Allow selecting time?
 	 *
 	 * @var bool
 	 */
@@ -92,7 +90,7 @@ class Date extends Field {
 	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Field meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -228,7 +226,7 @@ class Date extends Field {
 	}
 
 	/**
-	 * Gets field display value.
+	 * Gets field value for display.
 	 *
 	 * @return mixed
 	 */
@@ -271,14 +269,14 @@ class Date extends Field {
 
 			if ( false === $date ) {
 				/* translators: %s: field label. */
-				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->label ) );
+				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
 			} else {
 				if ( ! is_null( $this->min_date ) ) {
 					$min_date = date_create( $this->min_date );
 
 					if ( $date < $min_date ) {
 						/* translators: 1: field label, 2: date. */
-						$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be earlier than %2$s.', 'hivepress' ), $this->label, $min_date->format( $this->display_format ) ) );
+						$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be earlier than %2$s.', 'hivepress' ), $this->get_label( true ), $min_date->format( $this->display_format ) ) );
 					}
 				}
 
@@ -287,7 +285,7 @@ class Date extends Field {
 
 					if ( $date > $max_date ) {
 						/* translators: 1: field label, 2: date. */
-						$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be later than %2$s.', 'hivepress' ), $this->label, $max_date->format( $this->display_format ) ) );
+						$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be later than %2$s.', 'hivepress' ), $this->get_label( true ), $max_date->format( $this->display_format ) ) );
 					}
 				}
 			}

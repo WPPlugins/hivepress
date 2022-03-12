@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Select field class.
- *
- * @class Select
+ * Drop-down list.
  */
 class Select extends Field {
 
@@ -27,35 +25,35 @@ class Select extends Field {
 	protected $placeholder;
 
 	/**
-	 * Field options.
+	 * Selectable options.
 	 *
 	 * @var array
 	 */
 	protected $options = [];
 
 	/**
-	 * Multiple flag.
+	 * Allow selecting multiple options?
 	 *
 	 * @var bool
 	 */
 	protected $multiple = false;
 
 	/**
-	 * Maximum values.
+	 * Maximum number of selected options.
 	 *
 	 * @var int
 	 */
 	protected $max_values;
 
 	/**
-	 * Field filter operator.
+	 * SQL query operator.
 	 *
 	 * @var mixed
 	 */
 	protected $filter_operator;
 
 	/**
-	 * Field options source.
+	 * Options source URL.
 	 *
 	 * @var string
 	 */
@@ -64,7 +62,7 @@ class Select extends Field {
 	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Field meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -183,7 +181,14 @@ class Select extends Field {
 
 		if ( ! is_null( $this->value ) && $this->source ) {
 
-			// Set field options.
+			/**
+			 * Filters the selectable field options. At the time of this hook the field value is already available.
+			 *
+			 * @hook hivepress/v1/fields/field/options
+			 * @param {array} $options Selectable options.
+			 * @param {object} $field Field object.
+			 * @return {array} Selectable options.
+			 */
 			$this->options = apply_filters( 'hivepress/v1/fields/field/options', $this->options, $this );
 		}
 
@@ -191,7 +196,7 @@ class Select extends Field {
 	}
 
 	/**
-	 * Gets field display value.
+	 * Gets field value for display.
 	 *
 	 * @return mixed
 	 */
@@ -218,7 +223,7 @@ class Select extends Field {
 	}
 
 	/**
-	 * Adds field filter.
+	 * Adds SQL filter.
 	 */
 	protected function add_filter() {
 		parent::add_filter();
@@ -279,11 +284,11 @@ class Select extends Field {
 	public function validate() {
 		if ( parent::validate() && ! is_null( $this->value ) ) {
 			if ( count( array_intersect( (array) $this->value, array_keys( $this->options ) ) ) !== count( (array) $this->value ) ) {
-				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->label ) );
+				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->get_label( true ) ) );
 			}
 
 			if ( $this->multiple && $this->max_values && count( (array) $this->value ) > $this->max_values ) {
-				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_too_many_values' ), $this->label ) );
+				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_too_many_values' ), $this->get_label( true ) ) );
 			}
 		}
 
@@ -326,7 +331,7 @@ class Select extends Field {
 	}
 
 	/**
-	 * Renders field options.
+	 * Renders selectable options.
 	 *
 	 * @param mixed $current Current value.
 	 * @param int   $level Nesting level.

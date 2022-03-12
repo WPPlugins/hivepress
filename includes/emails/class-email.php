@@ -16,8 +16,6 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Abstract email class.
- *
- * @class Email
  */
 abstract class Email {
 	use Traits\Mutator;
@@ -62,7 +60,7 @@ abstract class Email {
 	/**
 	 * Class initializer.
 	 *
-	 * @param array $meta Email meta.
+	 * @param array $meta Class meta values.
 	 */
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
@@ -76,12 +74,11 @@ abstract class Email {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters email meta.
+			 * Filters the email class meta. The class meta stores properties related to the email type rather than a specific email instance. For example, it stores the email description displayed on the email edit page. The dynamic part of the hook refers to the email name (e.g. `listing_expire`). You can check the available emails in the `includes/emails` directory of HivePress.
 			 *
-			 * @filter /emails/{$name}/meta
-			 * @description Filters email meta.
-			 * @param string $name Email name.
-			 * @param array $meta Email meta.
+			 * @hook hivepress/v1/emails/{email_name}/meta
+			 * @param {array} $meta Class meta values.
+			 * @return {array} Class meta values.
 			 */
 			$meta = apply_filters( 'hivepress/v1/emails/' . hp\get_class_name( $class ) . '/meta', $meta );
 		}
@@ -111,13 +108,12 @@ abstract class Email {
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
 			/**
-			 * Filters email arguments.
+			 * Filters the email properties. The dynamic part of the hook refers to the email name (e.g. `listing_expire`). You can check the available emails in the `includes/emails` directory of HivePress.
 			 *
-			 * @filter /emails/{$name}
-			 * @description Filters email arguments.
-			 * @param string $name Email name.
-			 * @param array $args Email arguments.
-			 * @param object $object Email object.
+			 * @hook hivepress/v1/emails/{email_name}
+			 * @param {array} $props Email properties.
+			 * @param {object} $email Email object.
+			 * @return {array} Email properties.
 			 */
 			$args = apply_filters( 'hivepress/v1/emails/' . hp\get_class_name( $class ), $args, $this );
 		}
@@ -168,6 +164,14 @@ abstract class Email {
 	 * @return bool
 	 */
 	final public function send() {
+
+		/**
+		 * Fires when a new email is sent. The dynamic part of the hook refers to the email name (e.g. `listing_expire`). You can check the available emails in the `includes/emails` directory of HivePress.
+		 *
+		 * @hook hivepress/v1/emails/{email_name}/send
+		 * @param {object} $email Email object.
+		 */
+		do_action( 'hivepress/v1/emails/' . static::get_meta( 'name' ) . '/send', $this );
 
 		// Check content.
 		if ( ! $this->body ) {

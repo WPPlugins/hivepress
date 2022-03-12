@@ -14,9 +14,7 @@ use HivePress\Models;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Attachment select field class.
- *
- * @class Attachment_Select
+ * Attachment selection (Media Library).
  */
 class Attachment_Select extends Field {
 
@@ -69,7 +67,7 @@ class Attachment_Select extends Field {
 
 			if ( empty( $attachment_id ) ) {
 				/* translators: %s: field label. */
-				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->label ) );
+				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
 			}
 		}
 

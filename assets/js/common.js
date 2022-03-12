@@ -241,6 +241,31 @@ var hivepress = {
 				}
 			}
 
+			if (field.data('ranges')) {
+				var ranges = field.data('ranges');
+
+				settings['onDayCreate'] = function(dObj, dStr, fp, dayElem) {
+					if (dayElem.className.includes('disabled')) {
+						return;
+					}
+
+					var time = Math.floor(dayElem.dateObj.getTime() / 1000) - dayElem.dateObj.getTimezoneOffset() * 60;
+
+					$.each(ranges, function(index, range) {
+						if (range.start <= time && time < range.end) {
+							dayElem.innerHTML += '<span class="flatpickr-day-label">' + range.label + '</span>';
+							dayElem.className += ' flatpickr-status';
+
+							if (range.hasOwnProperty('status')) {
+								dayElem.className += ' flatpickr-status--' + range.status;
+							}
+
+							return false;
+						}
+					});
+				};
+			}
+
 			if (field.is('[data-offset]')) {
 				settings['minDate'] = new Date().fp_incr(field.data('offset'));
 			}
@@ -517,6 +542,8 @@ var hivepress = {
 
 			if (firstItem.length) {
 				container.find('[data-add]').on('click', function() {
+					container.find('select').select2('destroy');
+
 					var newItem = firstItem.clone(),
 						index = Math.random().toString(36).slice(2);
 
@@ -536,6 +563,11 @@ var hivepress = {
 
 						newItem.appendTo(itemContainer);
 					}
+
+					container.find('select').select2({
+						width: '100%',
+						minimumResultsForSearch: -1,
+					});
 				});
 			}
 
@@ -615,7 +647,7 @@ var hivepress = {
 								xhr.setRequestHeader('X-HTTP-Method-Override', method);
 							}
 
-							if ($('body').hasClass('logged-in')) {
+							if ($('body').hasClass('logged-in') || $('body').hasClass('wp-admin')) {
 								xhr.setRequestHeader('X-WP-Nonce', hivepressCoreData.apiNonce);
 							}
 						},

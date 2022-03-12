@@ -13,9 +13,7 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Hook component class.
- *
- * @class Hook
+ * Implements integration with WordPress hooks.
  */
 final class Hook extends Component {
 
@@ -85,7 +83,7 @@ final class Hook extends Component {
 	}
 
 	/**
-	 * Checks import status.
+	 * Checks if import started.
 	 *
 	 * @return bool
 	 */
@@ -123,8 +121,21 @@ final class Hook extends Component {
 			$action = 'delete';
 		}
 
-		// Fire actions.
+		/**
+		 * Fires when a user is created, updated or deleted. The dynamic part of the hook refers to the action type (`create`, `update` or `delete`).
+		 *
+		 * @hook hivepress/v1/models/user/{action_type}
+		 * @param {int} $user_id User ID.
+		 */
 		do_action( 'hivepress/v1/models/user/' . $action, $user_id, 'user' );
+
+		/**
+		 * Fires when a user is created, updated or deleted. The dynamic part of the hook refers to the action type (`create`, `update` or `delete`).
+		 *
+		 * @hook hivepress/v2/models/user/{action_type}
+		 * @param {int} $user_id User ID.
+		 * @param {object} $user User object.
+		 */
 		do_action( 'hivepress/v2/models/user/' . $action, $user_id, hivepress()->model->get_model_object( 'user', $user_id ) );
 	}
 
@@ -153,6 +164,13 @@ final class Hook extends Component {
 				$meta_value = null;
 			}
 
+			/**
+			 * Fires when a specific user field is updated. The dynamic part of the hook refers to the field name. For example, use the `hivepress/v1/models/user/update_image` hook to call a custom function each time the user image is changed.
+			 *
+			 * @hook hivepress/v1/models/user/update_{field_name}
+			 * @param {int} $user_id User ID.
+			 * @param {mixed} $value Field value.
+			 */
 			do_action( 'hivepress/v1/models/user/update_' . $field, $user_id, $meta_value );
 		}
 	}
@@ -162,7 +180,7 @@ final class Hook extends Component {
 	 *
 	 * @param int   $post_id Post ID.
 	 * @param mixed $post Post object.
-	 * @param bool  $update Update flag.
+	 * @param bool  $update Is post updated?
 	 */
 	public function update_post( $post_id, $post = null, $update = false ) {
 
@@ -192,10 +210,24 @@ final class Hook extends Component {
 				$action = 'delete';
 			}
 
-			// Fire actions.
+			/**
+			 * Fires when a post is created, updated or deleted. The dynamic part of the hook refers to the action type (`create`, `update` or `delete`).
+			 *
+			 * @hook hivepress/v1/models/post/{action_type}
+			 * @param {int} $post_id Post ID.
+			 * @param {string} $post_type Post type.
+			 */
 			do_action( 'hivepress/v1/models/post/' . $action, $post_id, $post_type );
 
 			if ( $model ) {
+
+				/**
+				 * Fires when the model (e.g. `listing` or `vendor`) object is created, updated or deleted. The last part of the hook refers to the action type (`create`, `update` or `delete`). For example, use the `hivepress/v1/models/listing/update` hook to call a custom function each time a listing is updated.
+				 *
+				 * @hook hivepress/v1/models/{model_name}/{action_type}
+				 * @param {int} $object_id Object ID.
+				 * @param {object} $object Model object.
+				 */
 				do_action( 'hivepress/v1/models/' . $model . '/' . $action, $post_id, hivepress()->model->get_model_object( $model, $post_id ) );
 			}
 		}
@@ -222,7 +254,15 @@ final class Hook extends Component {
 
 			if ( $model ) {
 
-				// Fire action.
+				/**
+				 * Fires when the model object status is updated. The dynamic part of the hook refers to the model name (e.g. `listing` or `vendor`). For example, use the `hivepress/v1/models/listing/update_status` hook to call a custom function each time the listing status is changed.
+				 *
+				 * @hook hivepress/v1/models/{model_name}/update_status
+				 * @param {int} $object_id Object ID.
+				 * @param {string} $new_status New status.
+				 * @param {string} $old_status Old status.
+				 * @param {object} $object Model object.
+				 */
 				do_action( 'hivepress/v1/models/' . $model . '/update_status', $post->ID, $new_status, $old_status, hivepress()->model->get_model_object( $model, $post->ID ) );
 			}
 		}
@@ -258,7 +298,13 @@ final class Hook extends Component {
 					$meta_value = null;
 				}
 
-				// Fire action.
+				/**
+				 * Fires when a specific model (e.g. `listing` or `vendor`) object field is updated. The last part of the hook refers to the field name. For example, use the `hivepress/v1/models/listing/update_image` hook to call a custom function each time the listing image is changed.
+				 *
+				 * @hook hivepress/v1/models/{model_name}/update_{field_name}
+				 * @param {int} $object_id Object ID.
+				 * @param {mixed} $value Field value.
+				 */
 				do_action( 'hivepress/v1/models/' . $model . '/update_' . $field, $post_id, $meta_value );
 			}
 		}
@@ -306,7 +352,14 @@ final class Hook extends Component {
 						]
 					);
 
-					// Fire actions.
+					/**
+					 * Fires when the taxonomy terms linked to a post are updated.
+					 *
+					 * @hook hivepress/v1/models/post/update_terms
+					 * @param {int} $post_id Post ID.
+					 * @param {string} $post_type Post type.
+					 * @param {string} $taxonomy Taxonomy name.
+					 */
 					do_action( 'hivepress/v1/models/post/update_terms', $post_id, $post_type, $taxonomy );
 
 					if ( $post_model ) {
@@ -356,7 +409,13 @@ final class Hook extends Component {
 				$action = 'delete';
 			}
 
-			// Fire actions.
+			/**
+			 * Fires when a taxonomy term is created, updated or deleted. The dynamic part of the hook refers to the action type (`create`, `update` or `delete`).
+			 *
+			 * @hook hivepress/v1/models/term/{action_type}
+			 * @param {int} $term_id Term ID.
+			 * @param {string} $taxonomy Taxonomy name.
+			 */
 			do_action( 'hivepress/v1/models/term/' . $action, $term_id, $taxonomy );
 
 			if ( $model ) {
@@ -430,7 +489,13 @@ final class Hook extends Component {
 				$action = 'update';
 			}
 
-			// Fire actions.
+			/**
+			 * Fires when a comment is created, updated or deleted. The dynamic part of the hook refers to the action type (`create`, `update` or `delete`).
+			 *
+			 * @hook hivepress/v1/models/comment/{action_type}
+			 * @param {int} $comment_id Comment ID.
+			 * @param {string} $comment_type Comment type.
+			 */
 			do_action( 'hivepress/v1/models/comment/' . $action, $comment_id, $comment_type );
 
 			if ( $model ) {
