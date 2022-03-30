@@ -18,6 +18,22 @@ defined( 'ABSPATH' ) || exit;
 class User_Edit_Settings_Page extends User_Account_Page {
 
 	/**
+	 * Class initializer.
+	 *
+	 * @param array $meta Class meta values.
+	 */
+	public static function init( $meta = [] ) {
+		$meta = hp\merge_arrays(
+			[
+				'label' => hivepress()->translator->get_string( 'user' ) . ' (' . hivepress()->translator->get_string( 'settings' ) . ')',
+			],
+			$meta
+		);
+
+		parent::init( $meta );
+	}
+
+	/**
 	 * Class constructor.
 	 *
 	 * @param array $args Template arguments.
@@ -32,6 +48,7 @@ class User_Edit_Settings_Page extends User_Account_Page {
 								'type'        => 'modal',
 								'title'       => esc_html__( 'Delete Account', 'hivepress' ),
 								'_capability' => 'read',
+								'_parent'     => 'user_update_form',
 								'_order'      => 5,
 
 								'blocks'      => [
@@ -50,6 +67,7 @@ class User_Edit_Settings_Page extends User_Account_Page {
 							'user_update_form'  => [
 								'type'   => 'form',
 								'form'   => 'user_update',
+								'_label' => hivepress()->translator->get_string( 'form' ),
 								'_order' => 10,
 
 								'footer' => [

@@ -18,6 +18,22 @@ defined( 'ABSPATH' ) || exit;
 class Listing_Categories_View_Page extends Page_Wide {
 
 	/**
+	 * Class initializer.
+	 *
+	 * @param array $meta Class meta values.
+	 */
+	public static function init( $meta = [] ) {
+		$meta = hp\merge_arrays(
+			[
+				'label' => hivepress()->translator->get_string( 'listing_categories' ),
+			],
+			$meta
+		);
+
+		parent::init( $meta );
+	}
+
+	/**
 	 * Class constructor.
 	 *
 	 * @param array $args Template arguments.
@@ -38,9 +54,11 @@ class Listing_Categories_View_Page extends Page_Wide {
 					'page_content' => [
 						'blocks' => [
 							'listing_categories' => [
-								'type'    => 'listing_categories',
-								'columns' => 3,
-								'_order'  => 10,
+								'type'      => 'listing_categories',
+								'columns'   => 3,
+								'_label'    => true,
+								'_settings' => [ 'columns', 'order' ],
+								'_order'    => 10,
 							],
 						],
 					],

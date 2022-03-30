@@ -18,6 +18,22 @@ defined( 'ABSPATH' ) || exit;
 class Listing_Submit_Category_Page extends Listing_Submit_Page {
 
 	/**
+	 * Class initializer.
+	 *
+	 * @param array $meta Class meta values.
+	 */
+	public static function init( $meta = [] ) {
+		$meta = hp\merge_arrays(
+			[
+				'label' => hivepress()->translator->get_string( 'add_listing' ) . ' (' . hivepress()->translator->get_string( 'categories' ) . ')',
+			],
+			$meta
+		);
+
+		parent::init( $meta );
+	}
+
+	/**
 	 * Class constructor.
 	 *
 	 * @param array $args Template arguments.
@@ -29,10 +45,12 @@ class Listing_Submit_Category_Page extends Listing_Submit_Page {
 					'page_content' => [
 						'blocks' => [
 							'listing_categories' => [
-								'type'    => 'listing_categories',
-								'mode'    => 'submit',
-								'columns' => 3,
-								'_order'  => 10,
+								'type'      => 'listing_categories',
+								'mode'      => 'submit',
+								'columns'   => 3,
+								'_label'    => true,
+								'_settings' => [ 'columns', 'order' ],
+								'_order'    => 10,
 							],
 						],
 					],

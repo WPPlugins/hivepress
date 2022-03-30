@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit07aae40438febf4166b932c2cf6f8220
+class ComposerStaticInit1afdfdd5fee282e3ca55e687dac027c0
 {
     public static $files = array (
         '5255c38a0faeba867671b61dfda6d864' => __DIR__ . '/..' . '/paragonie/random_compat/lib/random.php',
@@ -220,9 +220,9 @@ class ComposerStaticInit07aae40438febf4166b932c2cf6f8220
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit07aae40438febf4166b932c2cf6f8220::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit07aae40438febf4166b932c2cf6f8220::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit07aae40438febf4166b932c2cf6f8220::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit1afdfdd5fee282e3ca55e687dac027c0::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit1afdfdd5fee282e3ca55e687dac027c0::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit1afdfdd5fee282e3ca55e687dac027c0::$classMap;
 
         }, null, ClassLoader::class);
     }
