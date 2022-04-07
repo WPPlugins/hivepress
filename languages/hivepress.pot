@@ -2,14 +2,14 @@
 # This file is distributed under the same license as the HivePress plugin.
 msgid ""
 msgstr ""
-"Project-Id-Version: HivePress 1.6.1\n"
+"Project-Id-Version: HivePress 1.6.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/hivepress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2022-03-31T18:31:41+00:00\n"
+"POT-Creation-Date: 2022-04-07T13:36:22+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.6.0\n"
 "X-Domain: hivepress\n"
@@ -273,6 +273,7 @@ msgstr ""
 
 #: includes/components/class-listing.php:546
 #: includes/configs/meta-boxes.php:77
+#: includes/models/class-listing.php:74
 #: templates/listing/view/listing-featured-badge.php:7
 msgctxt "listing"
 msgid "Featured"
@@ -280,6 +281,7 @@ msgstr ""
 
 #: includes/components/class-listing.php:550
 #: includes/configs/meta-boxes.php:70
+#: includes/models/class-listing.php:80
 #: templates/listing/view/listing-verified-badge.php:7
 msgctxt "listing"
 msgid "Verified"
@@ -1246,7 +1248,7 @@ msgstr ""
 
 #. translators: %s: file extensions.
 #: includes/controllers/class-attachment.php:174
-#: includes/fields/class-file.php:78
+#: includes/fields/class-file.php:83
 msgid "Only %s files are allowed."
 msgstr ""
 
@@ -1504,6 +1506,7 @@ msgstr ""
 
 #. translators: %s: field label.
 #: includes/fields/class-field.php:514
+#: includes/fields/class-file.php:79
 msgid "\"%s\" field is required."
 msgstr ""
 
@@ -1760,6 +1763,12 @@ msgstr ""
 #: includes/templates/class-page-sidebar-left.php:73
 #: includes/templates/class-page-wide.php:53
 msgid "Page Title"
+msgstr ""
+
+#: includes/templates/class-page-narrow.php:69
+#: includes/templates/class-page-sidebar-left.php:80
+#: includes/templates/class-page-wide.php:60
+msgid "Page Description"
 msgstr ""
 
 #: includes/templates/class-vendor-view-page.php:58
