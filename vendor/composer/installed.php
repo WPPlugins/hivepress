@@ -1,22 +1,22 @@
 <?php return array(
     'root' => array(
-        'pretty_version' => '1.6.2',
-        'version' => '1.6.2.0',
+        'pretty_version' => '1.6.3',
+        'version' => '1.6.3.0',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
-        'reference' => 'bbb952945fa240981a1af6650dcfc3bf51f40a11',
+        'reference' => 'd8f402b991042200ec1f89372a5211501142e24f',
         'name' => '__root__',
         'dev' => false,
     ),
     'versions' => array(
         '__root__' => array(
-            'pretty_version' => '1.6.2',
-            'version' => '1.6.2.0',
+            'pretty_version' => '1.6.3',
+            'version' => '1.6.3.0',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
-            'reference' => 'bbb952945fa240981a1af6650dcfc3bf51f40a11',
+            'reference' => 'd8f402b991042200ec1f89372a5211501142e24f',
             'dev_requirement' => false,
         ),
         'guzzlehttp/guzzle' => array(

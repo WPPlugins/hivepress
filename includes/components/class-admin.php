@@ -9,6 +9,7 @@ namespace HivePress\Components;
 
 use HivePress\Helpers as hp;
 use HivePress\Fields;
+use HivePress\Blocks;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -336,6 +337,73 @@ final class Admin extends Component {
 						]
 					);
 				}
+			}
+		}
+
+		if ( 'options-permalink.php' === $pagenow ) {
+
+			// Get permalinks.
+			$permalinks     = (array) get_option( 'hp_permalinks', [] );
+			$new_permalinks = $permalinks;
+
+			foreach ( array_merge(
+				hivepress()->get_config( 'post_types' ),
+				hivepress()->get_config( 'taxonomies' )
+			) as $type_name => $type_args ) {
+
+				// Check permissions.
+				if ( ! hp\get_array_value( $type_args, 'public', true ) ) {
+					continue;
+				}
+
+				// Get field name.
+				$option_name = $type_name . '_slug';
+				$field_name  = hp\prefix( $option_name );
+
+				// Get field label.
+				$field_label = hp\get_array_value( $type_args['labels'], 'singular_name' );
+
+				if ( hivepress()->translator->get_string( 'category' ) === $field_label && hivepress()->translator->get_string( $type_name ) ) {
+					$field_label = hivepress()->translator->get_string( $type_name );
+				}
+
+				// Add field.
+				add_settings_field(
+					$field_name,
+					$field_label,
+					[ $this, 'render_settings_field' ],
+					'permalink',
+					'optional',
+					[
+						'name'       => $field_name,
+						'type'       => 'text',
+						'max_length' => 64,
+						'default'    => hp\get_array_value( $permalinks, $option_name ),
+
+						'attributes' => [
+							'class' => [ 'regular-text', 'code' ],
+						],
+					]
+				);
+
+				if ( isset( $_POST[ $field_name ] ) ) {
+
+					// Get field value.
+					$field_value = sanitize_title( wp_unslash( $_POST[ $field_name ] ) );
+
+					if ( $field_value ) {
+
+						// Set permalink.
+						$new_permalinks[ $option_name ] = urldecode( $field_value );
+					} else {
+						unset( $new_permalinks[ $option_name ] );
+					}
+				}
+			}
+
+			// Update permalinks.
+			if ( $new_permalinks !== $permalinks ) {
+				update_option( 'hp_permalinks', $new_permalinks );
 			}
 		}
 	}
@@ -703,7 +771,7 @@ final class Admin extends Component {
 						[
 							'buy_url'     => 'https://hivepress.io/extensions/' . $path,
 							'docs_url'    => 'https://hivepress.io/docs/extensions/' . $path,
-							'support_url' => 'https://hivepress.io/support/forum/extensions/' . $path,
+							'support_url' => 'https://community.hivepress.io/?utm_medium=referral&utm_source=dashboard',
 						]
 					);
 				},
@@ -1536,6 +1604,30 @@ final class Admin extends Component {
 	 * Renders footer.
 	 */
 	public function render_footer() {
-		echo hivepress()->request->get_context( 'admin_footer' );
+		global $pagenow;
+
+		$output = '';
+
+		if ( 'plugins.php' === $pagenow ) {
+			$output .= ( new Blocks\Modal(
+				[
+					/* translators: %s: plugin name. */
+					'title'  => sprintf( esc_html__( 'Deactivate %s', 'hivepress' ), hivepress()->get_name() ),
+					'name'   => 'hivepress_deactivate_modal',
+
+					'blocks' => [
+						'plugin_deactivate_form' => [
+							'type'   => 'form',
+							'form'   => 'plugin_deactivate',
+							'_order' => 10,
+						],
+					],
+				]
+			) )->render();
+		}
+
+		$output .= hivepress()->request->get_context( 'admin_footer' );
+
+		echo $output;
 	}
 }

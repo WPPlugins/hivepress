@@ -66,7 +66,7 @@ return [
 
 					'listing_title_format'             => [
 						'label'       => hivepress()->translator->get_string( 'title' ),
-						'description' => hivepress()->translator->get_string( 'set_title_format_based_on_attributes' ) . ' ' . sprintf( hivepress()->translator->get_string( 'these_tokens_are_available' ), '%listing%' ),
+						'description' => hivepress()->translator->get_string( 'set_title_format_based_on_attributes' ) . ' ' . sprintf( hivepress()->translator->get_string( 'these_tokens_are_available' ), '%listing%, %vendor%' ),
 						'type'        => 'text',
 						'max_length'  => 256,
 						'_order'      => 60,
@@ -378,6 +378,21 @@ return [
 				'title'  => 'Google',
 				'fields' => [],
 				'_order' => 20,
+			],
+
+			'hivepress' => [
+				'title'  => esc_html__( 'HivePress Store', 'hivepress' ),
+				'_order' => 1000,
+
+				'fields' => [
+					'hivepress_license_key' => [
+						'label'       => esc_html__( 'License Keys', 'hivepress' ),
+						'description' => esc_html__( 'Please enter the license keys for purchased themes and extensions, each key on a new line.', 'hivepress' ),
+						'type'        => 'textarea',
+						'max_length'  => 2048,
+						'_order'      => 10,
+					],
+				],
 			],
 		],
 	],
