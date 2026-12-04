@@ -26,6 +26,7 @@ class Listings_View_Page extends Page_Sidebar_Left {
 		$meta = hp\merge_arrays(
 			[
 				'label' => hivepress()->translator->get_string( 'listings' ),
+				'model' => 'listing',
 			],
 			$meta
 		);
@@ -70,7 +71,7 @@ class Listings_View_Page extends Page_Sidebar_Left {
 								'_order'     => 10,
 
 								'attributes' => [
-									'class' => [ 'widget', 'hp-widget', 'hp-widget--listing-filter' ],
+									'class' => [ 'widget', 'hp-widget', 'hp-widget--desktop', 'hp-widget--listing-filter' ],
 								],
 
 								'blocks'     => [
@@ -87,10 +88,6 @@ class Listings_View_Page extends Page_Sidebar_Left {
 												'type'   => 'form',
 												'form'   => 'listing_filter',
 												'_order' => 10,
-
-												'attributes' => [
-													'class' => [ 'hp-form--narrow' ],
-												],
 											],
 										],
 									],

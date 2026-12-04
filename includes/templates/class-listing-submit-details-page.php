@@ -53,18 +53,12 @@ class Listing_Submit_Details_Page extends Listing_Submit_Page {
 								'footer' => [
 									'form_actions' => [
 										'type'       => 'container',
+										'optional'   => true,
+										'blocks'     => [],
 										'_order'     => 10,
 
 										'attributes' => [
 											'class' => [ 'hp-form__actions' ],
-										],
-
-										'blocks'     => [
-											'listing_category_change_link' => [
-												'type'   => 'part',
-												'path'   => 'listing/submit/listing-category-change-link',
-												'_order' => 10,
-											],
 										],
 									],
 								],

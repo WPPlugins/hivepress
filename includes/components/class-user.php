@@ -30,6 +30,9 @@ final class User extends Component {
 		// Register user.
 		add_action( 'hivepress/v1/models/user/register', [ $this, 'register_user' ], 10, 2 );
 
+		// Verify user.
+		add_action( 'hivepress/v1/models/user/verify', [ $this, 'verify_user' ], 10, 2 );
+
 		// Login user.
 		add_filter( 'authenticate', [ $this, 'login_user' ], 100 );
 
@@ -38,6 +41,9 @@ final class User extends Component {
 
 		// Alter registration form.
 		add_filter( 'hivepress/v1/forms/user_register', [ $this, 'alter_register_form' ] );
+
+		// Alter model fields.
+		add_filter( 'hivepress/v1/models/user', [ $this, 'alter_model_fields' ] );
 
 		// Render user image.
 		add_filter( 'get_avatar', [ $this, 'render_user_image' ], 1, 5 );
@@ -51,18 +57,59 @@ final class User extends Component {
 			}
 
 			// Manage profile fields.
-			add_action( 'show_user_profile', [ $this, 'add_profile_fields' ] );
-			add_action( 'edit_user_profile', [ $this, 'add_profile_fields' ] );
+			add_filter( 'hivepress/v1/meta_boxes/user_settings', [ $this, 'add_profile_fields' ] );
 
-			add_action( 'personal_options_update', [ $this, 'update_profile_fields' ] );
-			add_action( 'edit_user_profile_update', [ $this, 'update_profile_fields' ] );
+			add_action( 'personal_options_update', [ $this, 'update_profile_fields' ], 100 );
+			add_action( 'edit_user_profile_update', [ $this, 'update_profile_fields' ], 100 );
 		} else {
 
+			// Set request context.
+			add_filter( 'hivepress/v1/components/request/context', [ $this, 'set_request_context' ] );
+
+			// Redirect author page.
+			add_action( 'template_redirect', [ $this, 'redirect_author_page' ] );
+
 			// Alter templates.
+			add_filter( 'hivepress/v1/templates/user_view_block/blocks', [ $this, 'alter_user_view_blocks' ], 10, 2 );
+			add_filter( 'hivepress/v1/templates/user_view_page/blocks', [ $this, 'alter_user_view_blocks' ], 10, 2 );
+
+			add_filter( 'hivepress/v1/templates/vendor_view_block/blocks', [ $this, 'alter_vendor_view_blocks' ], 10, 2 );
+			add_filter( 'hivepress/v1/templates/vendor_view_page/blocks', [ $this, 'alter_vendor_view_blocks' ], 10, 2 );
+
 			add_filter( 'hivepress/v1/templates/site_footer_block', [ $this, 'alter_site_footer_block' ] );
 		}
 
 		parent::__construct( $args );
+	}
+
+	/**
+	 * Checks online status.
+	 *
+	 * @param object $user User object.
+	 * @return bool
+	 */
+	protected function is_online( $user ) {
+		return $user->get_online_time() > time() - 15 * MINUTE_IN_SECONDS;
+	}
+
+	/**
+	 * Gets online status.
+	 *
+	 * @param object $user User object.
+	 * @return string
+	 */
+	protected function get_online_status( $user ) {
+		$status = __( 'Offline', 'hivepress' );
+
+		if ( $this->is_online( $user ) ) {
+			$status = __( 'Online', 'hivepress' );
+		} elseif ( $user->get_online_time() ) {
+
+			/* translators: %s: time. */
+			$status = sprintf( __( 'Last seen %s ago', 'hivepress' ), human_time_diff( $user->get_online_time(), time() ) );
+		}
+
+		return $status;
 	}
 
 	/**
@@ -73,15 +120,42 @@ final class User extends Component {
 	 */
 	public function register_user( $user_id, $values ) {
 
-		// Get user.
-		$user = Models\User::query()->get_by_id( $user_id );
-
 		// Hide admin bar.
 		update_user_meta( $user_id, 'show_admin_bar_front', 'false' );
 
 		// Send emails.
 		wp_new_user_notification( $user_id );
 
+		if ( get_option( 'hp_user_verify_email' ) && ! isset( $values['id'] ) ) {
+			return;
+		}
+
+		/**
+		 * Fires when a new user's email is verified via the verification link, social login or admin confirmation, or right after registration if email verification is disabled.
+		 *
+		 * @hook hivepress/v1/models/user/verify
+		 * @param {int} $user_id User ID.
+		 * @param {array} $values User values (on registration only).
+		 */
+		do_action( 'hivepress/v1/models/user/verify', $user_id, $values );
+	}
+
+	/**
+	 * Verifies user.
+	 *
+	 * @param int   $user_id User ID.
+	 * @param array $values User values.
+	 */
+	public function verify_user( $user_id, $values = [] ) {
+
+		// Get user.
+		$user = Models\User::query()->get_by_id( $user_id );
+
+		if ( ! $user ) {
+			return;
+		}
+
+		// Send email.
 		( new Emails\User_Register(
 			[
 				'recipient' => $user->get_email(),
@@ -89,7 +163,7 @@ final class User extends Component {
 				'tokens'    => [
 					'user'          => $user,
 					'user_name'     => $user->get_display_name(),
-					'user_password' => hp\get_array_value( $values, 'password' ),
+					'user_password' => hp\get_array_value( $values, 'password', '********' ),
 				],
 			]
 		) )->send();
@@ -130,8 +204,26 @@ final class User extends Component {
 
 				break;
 
+			case 'first_name_extra':
+				$display_name = $user->get_first_name();
+
+				if ( $user->get_last_name() ) {
+					$display_name .= ' ' . mb_substr( $user->get_last_name(), 0, 1 ) . '.';
+				}
+
+				break;
+
 			case 'last_name':
 				$display_name = $user->get_last_name();
+
+				break;
+
+			case 'last_name_extra':
+				if ( $user->get_first_name() ) {
+					$display_name = mb_substr( $user->get_first_name(), 0, 1 ) . '. ';
+				}
+
+				$display_name .= $user->get_last_name();
 
 				break;
 
@@ -143,6 +235,10 @@ final class User extends Component {
 
 		if ( ! $display_name ) {
 			$display_name = $user->get_username();
+		}
+
+		if ( $user->get_display_name() === $display_name ) {
+			return;
 		}
 
 		// Update display name.
@@ -166,7 +262,7 @@ final class User extends Component {
 			$form['fields']['_redirect'] = [
 				'type'         => 'url',
 				'display_type' => 'hidden',
-				'default'      => hp\get_array_value( $_GET, 'redirect' ),
+				'default'      => hp\get_array_value( $_GET, 'redirect' ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only sets the default redirect URL of the rendered form, nothing is saved.
 				'_separate'    => true,
 			];
 		}
@@ -211,6 +307,23 @@ final class User extends Component {
 	}
 
 	/**
+	 * Alters model fields.
+	 *
+	 * @param array $model Model arguments.
+	 * @return array
+	 */
+	public function alter_model_fields( $model ) {
+		if ( get_option( 'hp_user_display_online' ) ) {
+			$model['fields']['online_time'] = [
+				'type'      => 'timestamp',
+				'_external' => true,
+			];
+		}
+
+		return $model;
+	}
+
+	/**
 	 * Renders user image.
 	 *
 	 * @param string $image Image HTML.
@@ -221,6 +334,11 @@ final class User extends Component {
 	 * @return string
 	 */
 	public function render_user_image( $image, $id_or_email, $size, $default, $alt ) {
+
+		// Check user ID.
+		if ( ! $id_or_email ) {
+			return $image;
+		}
 
 		// Get user.
 		$user_object = null;
@@ -236,9 +354,16 @@ final class User extends Component {
 		if ( $user_object ) {
 			$user = Models\User::query()->get_by_id( $user_object );
 
+			// Get image URL.
+			$image_url = $user->get_image__url( 'thumbnail' );
+
+			if ( ! $image_url ) {
+				$image_url = hivepress()->asset->get_image_url( get_option( 'hp_user_placeholder_image' ), 'thumbnail' );
+			}
+
 			// Render image.
-			if ( $user->get_image__url( 'thumbnail' ) ) {
-				$image = '<img src="' . esc_url( $user->get_image__url( 'thumbnail' ) ) . '" class="avatar avatar-' . esc_attr( $size ) . ' photo" height="' . esc_attr( $size ) . '" width="' . esc_attr( $size ) . '" alt="' . esc_attr( $alt ) . '" loading="lazy">';
+			if ( $image_url ) {
+				$image = '<img src="' . esc_url( $image_url ) . '" class="avatar avatar-' . esc_attr( $size ) . ' photo" height="' . esc_attr( $size ) . '" width="' . esc_attr( $size ) . '" alt="' . esc_attr( $alt ) . '" loading="lazy">';
 			}
 		}
 
@@ -279,37 +404,32 @@ final class User extends Component {
 	/**
 	 * Adds admin profile fields.
 	 *
-	 * @param WP_User $user User object.
+	 * @param array $meta_box Meta box arguments.
+	 * @return array
 	 */
-	public function add_profile_fields( $user ) {
+	public function add_profile_fields( $meta_box ) {
 
 		// Check permissions.
 		if ( ! current_user_can( 'edit_users' ) ) {
 			return;
 		}
 
-		// Check verification key.
-		if ( ! $user->hp_email_verify_key ) {
-			return;
+		// Get user ID.
+		$user_id = absint( hp\get_array_value( $_GET, 'user_id' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only checks which profile fields to display, nothing is saved.
+
+		if ( ! $user_id ) {
+			$user_id = get_current_user_id();
 		}
 
-		$output  = '<h2>' . esc_html( hivepress()->translator->get_string( 'settings' ) ) . '</h2>';
-		$output .= '<table class="form-table hp-form"><tr>';
+		if ( get_user_meta( $user_id, 'hp_email_verify_key', true ) ) {
+			$meta_box['fields']['email_verified'] = [
+				'caption' => esc_html__( 'Confirm the email verification', 'hivepress' ),
+				'type'    => 'checkbox',
+				'_order'  => 15,
+			];
+		}
 
-		// Render label.
-		$output .= '<th>' . esc_html( hivepress()->translator->get_string( 'status' ) ) . '</th>';
-
-		// Render field.
-		$output .= '<td>' . ( new Fields\Checkbox(
-			[
-				'name'    => 'hp_verified',
-				'caption' => esc_html__( 'Mark this user as verified', 'hivepress' ),
-			]
-		) )->render() . '</td>';
-
-		$output .= '</tr></table>';
-
-		echo $output;
+		return $meta_box;
 	}
 
 	/**
@@ -325,9 +445,130 @@ final class User extends Component {
 		}
 
 		// Delete verification key.
-		if ( hp\get_array_value( $_POST, 'hp_verified' ) && get_user_meta( $user_id, 'hp_email_verify_key', true ) ) {
+		if ( hp\get_array_value( $_POST, 'hp_email_verified' ) && get_user_meta( $user_id, 'hp_email_verify_key', true ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WordPress in user-edit.php before saving the profile.
+			delete_user_meta( $user_id, 'hp_email_verified' );
 			delete_user_meta( $user_id, 'hp_email_verify_key' );
+
+			if ( ! get_user_meta( $user_id, 'hp_email_verify_address', true ) ) {
+
+				// Verify user.
+				do_action( 'hivepress/v1/models/user/verify', $user_id, [] );
+			}
 		}
+	}
+
+	/**
+	 * Sets request context.
+	 *
+	 * @param array $context Request context.
+	 * @return array
+	 */
+	public function set_request_context( $context ) {
+		if ( get_option( 'hp_user_display_online' ) ) {
+			$user = $context['user'];
+
+			if ( ! $this->is_online( $user ) ) {
+				$user->set_online_time( time() )->save_online_time();
+			}
+		}
+
+		return $context;
+	}
+
+	/**
+	 * Redirect author page.
+	 */
+	public function redirect_author_page() {
+
+		// Check settings.
+		if ( ! get_option( 'hp_user_enable_display' ) || ! is_author() ) {
+			return;
+		}
+
+		// Redirect user.
+		wp_safe_redirect( hivepress()->router->get_url( 'user_view_page', [ 'username' => get_the_author_meta( 'user_login' ) ] ) );
+
+		exit;
+	}
+
+	/**
+	 * Alters user view blocks.
+	 *
+	 * @param array  $blocks Block arguments.
+	 * @param object $template Template object.
+	 * @return array
+	 */
+	public function alter_user_view_blocks( $blocks, $template ) {
+
+		// Get user.
+		$user = $template->get_context( 'user' );
+
+		if ( $user && get_option( 'hp_user_display_online' ) ) {
+			$blocks = hivepress()->template->merge_blocks(
+				$blocks,
+				[
+					'user_name' => [
+						'blocks' => [
+							'user_online_badge' => [
+								'type'    => 'part',
+								'path'    => 'user/view/user-online-badge',
+								'_order'  => 5,
+
+								'context' => [
+									'user_online'        => $this->is_online( $user ),
+									'user_online_status' => $this->get_online_status( $user ),
+								],
+							],
+						],
+					],
+				]
+			);
+		}
+
+		return $blocks;
+	}
+
+	/**
+	 * Alters vendor view blocks.
+	 *
+	 * @param array  $blocks Block arguments.
+	 * @param object $template Template object.
+	 * @return array
+	 */
+	public function alter_vendor_view_blocks( $blocks, $template ) {
+
+		// Get vendor.
+		$vendor = $template->get_context( 'vendor' );
+
+		if ( $vendor && get_option( 'hp_user_display_online' ) ) {
+
+			// Get user.
+			$user = $vendor->get_user();
+
+			if ( $user ) {
+				$blocks = hivepress()->template->merge_blocks(
+					$blocks,
+					[
+						'vendor_name' => [
+							'blocks' => [
+								'user_online_badge' => [
+									'type'    => 'part',
+									'path'    => 'user/view/user-online-badge',
+									'_order'  => 5,
+
+									'context' => [
+										'user_online' => $this->is_online( $user ),
+										'user_online_status' => $this->get_online_status( $user ),
+									],
+								],
+							],
+						],
+					]
+				);
+			}
+		}
+
+		return $blocks;
 	}
 
 	/**
@@ -337,53 +578,47 @@ final class User extends Component {
 	 * @return array
 	 */
 	public function alter_site_footer_block( $template ) {
-		return hp\merge_trees(
+		return hivepress()->template->merge_blocks(
 			$template,
 			[
-				'blocks' => [
-					'modals' => [
-						'blocks' => [
-							'user_login_modal'            => [
-								'type'        => 'modal',
-								'title'       => esc_html__( 'Sign In', 'hivepress' ),
-								'_capability' => 'login',
+				'modals' => [
+					'blocks' => [
+						'user_login_modal'            => [
+							'type'        => 'modal',
+							'title'       => esc_html__( 'Sign In', 'hivepress' ),
+							'_capability' => 'login',
 
-								'blocks'      => [
-									'user_login_form' => [
-										'type'   => 'user_login_form',
-										'_order' => 10,
-									],
+							'blocks'      => [
+								'user_login_form' => [
+									'type'   => 'user_login_form',
+									'_order' => 10,
 								],
 							],
+						],
 
-							'user_register_modal'         => [
-								'type'        => 'modal',
-								'title'       => esc_html__( 'Register', 'hivepress' ),
-								'_capability' => 'login',
+						'user_register_modal'         => [
+							'type'        => 'modal',
+							'title'       => esc_html__( 'Register', 'hivepress' ),
+							'_capability' => 'login',
 
-								'blocks'      => [
-									'user_register_form' => [
-										'type'   => 'user_register_form',
-										'_order' => 10,
-									],
+							'blocks'      => [
+								'user_register_form' => [
+									'type'   => 'user_register_form',
+									'_order' => 10,
 								],
 							],
+						],
 
-							'user_password_request_modal' => [
-								'type'        => 'modal',
-								'title'       => esc_html__( 'Reset Password', 'hivepress' ),
-								'_capability' => 'login',
+						'user_password_request_modal' => [
+							'type'        => 'modal',
+							'title'       => esc_html__( 'Reset Password', 'hivepress' ),
+							'_capability' => 'login',
 
-								'blocks'      => [
-									'user_password_request_form' => [
-										'type'       => 'form',
-										'form'       => 'user_password_request',
-										'_order'     => 10,
-
-										'attributes' => [
-											'class' => [ 'hp-form--narrow' ],
-										],
-									],
+							'blocks'      => [
+								'user_password_request_form' => [
+									'type'   => 'form',
+									'form'   => 'user_password_request',
+									'_order' => 10,
 								],
 							],
 						],

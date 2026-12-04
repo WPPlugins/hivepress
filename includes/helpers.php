@@ -113,6 +113,7 @@ function get_last_array_value( $array, $default = null ) {
 /**
  * Searches array item value by keys.
  *
+ * @deprecated since version 1.6.13.
  * @param array $array Source array.
  * @param mixed $keys Keys to search.
  * @return mixed
@@ -171,6 +172,7 @@ function merge_arrays() {
 /**
  * Merges trees with mixed values.
  *
+ * @deprecated since version 1.6.13.
  * @param array  $parent_tree Parent tree.
  * @param array  $child_tree Child tree.
  * @param string $tree_key Tree key.
@@ -261,6 +263,17 @@ function is_class_instance( $object, $class ) {
 }
 
 /**
+ * Checks if object is a namespace instance.
+ *
+ * @param object $object Class object.
+ * @param string $namespace Namespace name.
+ * @return bool
+ */
+function is_namespace_instance( $object, $namespace ) {
+	return is_object( $object ) && stripos( get_class( $object ), 'HivePress\\' . $namespace . '\\' ) === 0;
+}
+
+/**
  * Creates a class instance.
  *
  * @param string $class Class name.
@@ -300,32 +313,82 @@ function call_class_method( $class, $method, $args = [] ) {
  *
  * @param array  $tokens Array of tokens.
  * @param string $text Text to be processed.
+ * @param bool   $format Format values?
  * @return string
  */
-function replace_tokens( $tokens, $text ) {
-	foreach ( $tokens as $name => $value ) {
-		if ( is_object( $value ) && strpos( get_class( $value ), 'HivePress\Models\\' ) === 0 ) {
-			preg_match_all( '/%' . $name . '\.([a-z0-9_]+)%/', $text, $matches );
+function replace_tokens( $tokens, $text, $format = false ) {
+	$fallback = get_option( 'hp_installed_time' ) < strtotime( '2024-07-08' );
 
-			$fields = get_last_array_value( $matches );
+	foreach ( $tokens as $token_name => $token_value ) {
+		$is_model = is_namespace_instance( $token_value, 'models' );
 
-			if ( $fields ) {
-				foreach ( $fields as $field_name ) {
-					$field_value = null;
+		// Get matches.
+		$regex = '/%' . $token_name;
 
-					$field = get_array_value( $value->_get_fields(), $field_name );
+		if ( $is_model ) {
+			$regex .= '\.([a-z0-9_]+)';
+		}
+
+		$regex .= '(\s*\|[^%]+)?%/';
+
+		preg_match_all( $regex, $text, $matches );
+
+		$matches = array_unique( get_first_array_value( $matches ) );
+
+		foreach ( $matches as $match ) {
+
+			// Get name.
+			$match_name = trim( $match, '%' );
+
+			// Get default.
+			$match_default = '';
+
+			$parts = explode( '|', $match_name, 2 );
+
+			if ( count( $parts ) > 1 ) {
+				$match_name = trim( get_first_array_value( $parts ) );
+
+				$match_default = trim( get_last_array_value( $parts ) );
+			}
+
+			// Get value.
+			$match_value = null;
+
+			if ( $is_model ) {
+				$field_name = get_last_array_value( explode( '.', $match_name ) );
+
+				if ( 'id' === $field_name ) {
+					$match_value = $token_value->get_id();
+				} else {
+					$field = get_array_value( $token_value->_get_fields(), $field_name );
 
 					if ( $field ) {
-						$field_value = $field->display();
-					} elseif ( method_exists( $value, 'display_' . $field_name ) ) {
-						$field_value = call_user_func( [ $value, 'display_' . $field_name ] );
-					}
 
-					$text = str_replace( '%' . $name . '.' . $field_name . '%', $field_value, $text );
+						// @todo remove date check in the next major version.
+						if ( $format ) {
+							$match_value = $field->display();
+						} elseif ( $fallback ) {
+							$match_value = strtr(
+								$field->display(),
+								[
+									'&amp;'  => '&',
+									'&quot;' => '"',
+									'&#039;' => "'",
+								]
+							);
+						} else {
+							$match_value = $field->get_display_value();
+						}
+					} elseif ( method_exists( $token_value, 'display_' . $field_name ) ) {
+						$match_value = call_user_func( [ $token_value, 'display_' . $field_name ] );
+					}
 				}
+			} elseif ( ! is_array( $token_value ) ) {
+				$match_value = $token_value;
 			}
-		} elseif ( ! is_array( $value ) ) {
-			$text = str_replace( '%' . $name . '%', $value, $text );
+
+			// Replace match.
+			$text = str_replace( $match, is_null( $match_value ) ? $match_default : $match_value, $text );
 		}
 	}
 
@@ -386,6 +449,7 @@ function sanitize_html( $html, $tags = [] ) {
 			'a'      => [
 				'href'   => [],
 				'target' => [],
+				'class'  => [],
 			],
 			'i'      => [
 				'class' => [],
@@ -545,4 +609,61 @@ function get_column_width( $number ) {
  */
 function has_shortcode( $text ) {
 	return strpos( $text, '[' ) !== false && preg_match( '/\[[a-z0-9_-]+(\]| )/i', $text );
+}
+
+/**
+ * Strips shortcodes recursively.
+ *
+ * @param string $text Text to be stripped.
+ * @return string
+ */
+function strip_shortcodes( $text ) {
+	do {
+		$stripped = $text;
+
+		$text = \strip_shortcodes( $stripped );
+	} while ( $text !== $stripped );
+
+	return $text;
+}
+
+/**
+ * Encodes shortcode brackets.
+ *
+ * @param string $text Text to be encoded.
+ * @param bool   $url Is URL?
+ * @return string
+ */
+function encode_shortcodes( $text, $url = false ) {
+	$map = [
+		'['     => '&#091;',
+		']'     => '&#093;',
+		'&#91;' => '&#091;',
+		'&#93;' => '&#093;',
+	];
+
+	if ( $url ) {
+		$map = [
+			'[' => '%5B',
+			']' => '%5D',
+		];
+	}
+
+	return strtr( $text, $map );
+}
+
+/**
+ * Decodes shortcode brackets.
+ *
+ * @param string $text Text to be decoded.
+ * @return string
+ */
+function decode_shortcodes( $text ) {
+	return strtr(
+		$text,
+		[
+			'&#091;' => '[',
+			'&#093;' => ']',
+		]
+	);
 }

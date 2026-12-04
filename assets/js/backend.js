@@ -31,51 +31,41 @@
 		hivepress.getComponent('notice').each(function() {
 			var notice = $(this);
 
-			notice.find('button').on('click', function() {
+			notice.find('button, .button').on('click', function(e) {
+				var button = $(this),
+					option = notice.data('option');
+
+				if (button.is('button')) {
+					option = null;
+				} else if (!option) {
+					return;
+				}
+
 				$.ajax({
 					url: notice.data('url'),
 					method: 'POST',
 					data: {
 						'dismissed': true,
+						'option': option,
 					},
 					beforeSend: function(xhr) {
 						xhr.setRequestHeader('X-WP-Nonce', hivepressCoreData.apiNonce);
 					},
+					complete: function(xhr) {
+						if (!button.is('button')) {
+							notice.slideUp(100);
+						}
+					},
 				});
+
+				if (!button.is('button')) {
+					e.preventDefault();
+				}
 			});
 		});
 
-		// Field
-		hivepress.getComponent('field').each(function() {
-			var field = $(this);
-
-			if (field.data('parent')) {
-				var parentField = field.closest('form').find(':input[name="' + field.data('parent') + '"]');
-
-				if (field.parent().is('td')) {
-					field = field.closest('tr');
-				} else if (field.is(':input')) {
-					field = field.closest('div');
-				}
-
-				if (parentField.length) {
-					if (!parentField.val() || (parentField.is(':checkbox, :radio') && !parentField.prop('checked'))) {
-						field.hide();
-					}
-
-					parentField.on('change', function() {
-						if (!$(this).val() || ($(this).is(':checkbox, :radio') && !$(this).prop('checked'))) {
-							field.hide();
-						} else {
-							field.show();
-						}
-					});
-				}
-			}
-		});
-
 		// File select
-		hivepress.getComponent('file-select').on('click', function(e) {
+		$(document).on('click', hivepress.getSelector('file-select'), function(e) {
 			var button = $(this),
 				container = button.parent().children('div').clone(),
 				frame = wp.media({
@@ -114,12 +104,6 @@
 			container.find('input[type="hidden"]').val('');
 
 			e.preventDefault();
-		});
-
-		// Read-only field
-		hivepress.getComponent('form').find('input[readonly], textarea[readonly]').on('click', function() {
-			this.select();
-			document.execCommand('copy');
 		});
 
 		// Plugin deactivate

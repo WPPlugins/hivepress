@@ -47,6 +47,13 @@ class Attachment_Upload extends Field {
 	protected $max_files = 1;
 
 	/**
+	 * Maximum file size in megabytes.
+	 *
+	 * @var int
+	 */
+	protected $max_size;
+
+	/**
 	 * Prevent direct URL access?
 	 *
 	 * @var bool
@@ -79,11 +86,20 @@ class Attachment_Upload extends Field {
 						'_order'   => 110,
 					],
 
+					'max_size'  => [
+						'label'       => esc_html__( 'Maximum File Size (MB)', 'hivepress' ),
+						'description' => esc_html__( 'Leave blank to use the maximum size allowed by the server.', 'hivepress' ),
+						'type'        => 'number',
+						'min_value'   => 1,
+						'_order'      => 115,
+					],
+
 					'protected' => [
-						'label'   => esc_html_x( 'Protected', 'attachment', 'hivepress' ),
-						'caption' => esc_html__( 'Protect files from direct access', 'hivepress' ),
-						'type'    => 'checkbox',
-						'_order'  => 120,
+						'label'       => esc_html_x( 'Protected', 'attachment', 'hivepress' ),
+						'caption'     => esc_html__( 'Protect files from direct access', 'hivepress' ),
+						'description' => esc_html__( 'Check this option to add a random, hard-to-guess string to uploaded file names.', 'hivepress' ),
+						'type'        => 'checkbox',
+						'_order'      => 120,
 					],
 				],
 			],
@@ -202,6 +218,17 @@ class Attachment_Upload extends Field {
 	}
 
 	/**
+	 * Gets the maximum allowed file size in bytes.
+	 *
+	 * @return int
+	 */
+	final public function get_max_size() {
+		$max_size = (int) $this->max_size * MB_IN_BYTES;
+
+		return $max_size > 0 ? min( $max_size, wp_max_upload_size() ) : wp_max_upload_size();
+	}
+
+	/**
 	 * Checks if attachment is protected.
 	 *
 	 * @return bool
@@ -260,8 +287,13 @@ class Attachment_Upload extends Field {
 			)->get_ids();
 
 			if ( count( $attachment_ids ) !== count( (array) $this->value ) ) {
-				/* translators: %s: field label. */
-				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
+
+				// @todo replace temporary fix.
+				$this->value = $attachment_ids;
+
+				if ( ! $this->multiple ) {
+					$this->value = hp\get_first_array_value( $this->value );
+				}
 			}
 		}
 
@@ -293,7 +325,26 @@ class Attachment_Upload extends Field {
 			->get();
 
 			// Render attachments.
+			$parents = [];
+
 			foreach ( $attachments as $attachment ) {
+
+				// Check permissions.
+				if ( ! current_user_can( 'edit_post', $attachment->get_id() ) ) {
+					$parent_key = $attachment->get_parent_model() . '_' . $attachment->get_parent__id();
+
+					if ( ! isset( $parents[ $parent_key ] ) ) {
+						$parent = $attachment->get_parent();
+
+						$parents[ $parent_key ] = $parent && hivepress()->attachment->is_editable_parent( $parent );
+					}
+
+					if ( ! $parents[ $parent_key ] ) {
+						continue;
+					}
+				}
+
+				// Render attachment.
 				$output .= $this->render_attachment( $attachment );
 			}
 		}
@@ -325,6 +376,17 @@ class Attachment_Upload extends Field {
 					'data-component' => 'file-upload',
 					'data-name'      => hp\unprefix( $this->name ),
 					'data-url'       => esc_url( hivepress()->router->get_url( 'attachment_upload_action' ) ),
+					'data-max-size'  => $this->get_max_size(),
+					'data-max-files' => $this->multiple ? $this->max_files : '',
+
+					'data-messages'  => wp_json_encode(
+						[
+							/* translators: %s: file size. */
+							'max_size'  => sprintf( esc_html__( 'The file size must not exceed %s.', 'hivepress' ), size_format( $this->get_max_size() ) ),
+							/* translators: %s: files number. */
+							'max_files' => sprintf( esc_html__( 'Only up to %s files can be uploaded.', 'hivepress' ), number_format_i18n( $this->max_files ) ),
+						]
+					),
 				],
 			]
 		) )->render();
@@ -347,12 +409,14 @@ class Attachment_Upload extends Field {
 		// Render attachment.
 		if ( strpos( $attachment->get_mime_type(), 'image/' ) === 0 ) {
 			$output .= wp_get_attachment_image( $attachment->get_id(), 'thumbnail' );
+
+			$output .= '<a href="' . esc_url( $attachment->get_url() ) . '" target="_blank" title="' . esc_attr__( 'Download', 'hivepress' ) . '" class="hp-field__button hp-field__button--download"><i class="hp-icon fas fa-arrow-down"></i></a>';
 		} else {
-			$output .= '<div><span>' . esc_html( $attachment->get_name() ) . '</span></div>';
+			$output .= '<div><a href="' . esc_url( $attachment->get_url() ) . '" target="_blank" title="' . esc_attr__( 'Download', 'hivepress' ) . '">' . esc_html( $attachment->get_name() ) . '</a></div>';
 		}
 
 		// Render delete button.
-		$output .= '<a href="#" title="' . esc_attr__( 'Delete', 'hivepress' ) . '" data-component="file-delete" data-url="' . esc_url( hivepress()->router->get_url( 'attachment_delete_action', [ 'attachment_id' => $attachment->get_id() ] ) ) . '"><i class="hp-icon fas fa-times"></i></a>';
+		$output .= '<a href="#" title="' . esc_attr( hivepress()->translator->get_string( 'delete' ) ) . '" class="hp-field__button hp-field__button--delete" data-component="file-delete" data-url="' . esc_url( hivepress()->router->get_url( 'attachment_delete_action', [ 'attachment_id' => $attachment->get_id() ] ) ) . '"><i class="hp-icon fas fa-times"></i></a>';
 
 		$output .= '</div>';
 

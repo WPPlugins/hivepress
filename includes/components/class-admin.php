@@ -40,11 +40,8 @@ final class Admin extends Component {
 	 */
 	public function __construct( $args = [] ) {
 
-		// Register post types.
-		add_action( 'init', [ $this, 'register_post_types' ] );
-
-		// Register taxonomies.
-		add_action( 'init', [ $this, 'register_taxonomies' ] );
+		// Share usage data.
+		add_action( 'hivepress/v1/events/weekly', [ $this, 'share_usage_data' ] );
 
 		if ( is_admin() ) {
 
@@ -62,6 +59,11 @@ final class Admin extends Component {
 			// Register settings.
 			add_action( 'admin_init', [ $this, 'register_settings' ] );
 
+			// Clear cache.
+			add_action( 'update_option_hp_hivepress_license_key', [ $this, 'clear_purchases_cache' ] );
+			add_action( 'switch_theme', [ $this, 'clear_themes_cache' ] );
+			add_action( 'hivepress/v1/activate', [ $this, 'clear_extensions_cache' ] );
+
 			// Manage post states.
 			add_action( 'init', [ $this, 'register_post_states' ] );
 			add_filter( 'display_post_states', [ $this, 'add_post_states' ], 10, 2 );
@@ -73,6 +75,13 @@ final class Admin extends Component {
 
 			// Add term boxes.
 			add_action( 'admin_init', [ $this, 'add_term_boxes' ] );
+
+			// Manage user boxes.
+			add_action( 'show_user_profile', [ $this, 'render_user_boxes' ] );
+			add_action( 'edit_user_profile', [ $this, 'render_user_boxes' ] );
+
+			add_action( 'personal_options_update', [ $this, 'update_user_boxes' ] );
+			add_action( 'edit_user_profile_update', [ $this, 'update_user_boxes' ] );
 
 			// Check access.
 			add_action( 'admin_init', [ $this, 'check_access' ] );
@@ -88,27 +97,27 @@ final class Admin extends Component {
 
 			// Render footer.
 			add_action( 'admin_footer', [ $this, 'render_footer' ] );
+
+			// Set footer text.
+			add_filter( 'admin_footer_text', [ $this, 'set_footer_text' ] );
 		}
 
 		parent::__construct( $args );
 	}
 
 	/**
-	 * Registers post types.
+	 * Checks if it's the admin page.
+	 *
+	 * @return bool
 	 */
-	public function register_post_types() {
-		foreach ( hivepress()->get_config( 'post_types' ) as $type => $args ) {
-			register_post_type( hp\prefix( $type ), $args );
-		}
-	}
+	protected function is_admin_page() {
+		global $pagenow;
 
-	/**
-	 * Registers taxonomies.
-	 */
-	public function register_taxonomies() {
-		foreach ( hivepress()->get_config( 'taxonomies' ) as $taxonomy => $args ) {
-			register_taxonomy( hp\prefix( $taxonomy ), hp\prefix( $args['post_type'] ), $args );
-		}
+		$page_name = (string) hp\get_array_value( $_GET, 'page' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the current admin page, nothing is saved.
+		$post_type = 'post.php' === $pagenow ? get_post_type() : (string) hp\get_array_value( $_GET, 'post_type' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the current admin page, nothing is saved.
+		$taxonomy  = (string) hp\get_array_value( $_GET, 'taxonomy' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the current admin page, nothing is saved.
+
+		return ( 'admin.php' === $pagenow && strpos( $page_name, 'hp_' ) === 0 ) || ( in_array( $pagenow, [ 'edit.php', 'post.php', 'post-new.php' ] ) && strpos( $post_type, 'hp_' ) === 0 ) || ( in_array( $pagenow, [ 'edit-tags.php', 'term.php' ] ) && strpos( $taxonomy, 'hp_' ) === 0 );
 	}
 
 	/**
@@ -165,7 +174,7 @@ final class Admin extends Component {
 			// Filter menu items.
 			$menu = array_filter(
 				$menu,
-				function( $name ) use ( $pages ) {
+				function ( $name ) use ( $pages ) {
 					return ! in_array( $name, $pages, true );
 				}
 			);
@@ -242,7 +251,7 @@ final class Admin extends Component {
 	public function register_settings() {
 		global $pagenow;
 
-		if ( 'options.php' === $pagenow || ( 'admin.php' === $pagenow && 'hp_settings' === hp\get_array_value( $_GET, 'page' ) ) ) {
+		if ( 'options.php' === $pagenow || ( 'admin.php' === $pagenow && 'hp_settings' === (string) hp\get_array_value( $_GET, 'page' ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the current admin page, nothing is saved.
 
 			// Get current tab.
 			$tab = hp\get_array_value( hivepress()->get_config( 'settings' ), $this->get_settings_tab() );
@@ -305,6 +314,12 @@ final class Admin extends Component {
 					}
 				}
 			}
+
+			if ( 'hp_settings' === hp\get_array_value( $_POST, 'option_page' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only detects HivePress settings saves to refresh rewrite rules, no data is saved.
+
+				// Refresh permalinks.
+				hivepress()->router->flush_rewrite_rules();
+			}
 		}
 
 		if ( in_array( $pagenow, [ 'options.php', 'options-media.php' ], true ) ) {
@@ -346,25 +361,36 @@ final class Admin extends Component {
 			$permalinks     = (array) get_option( 'hp_permalinks', [] );
 			$new_permalinks = $permalinks;
 
-			foreach ( array_merge(
-				hivepress()->get_config( 'post_types' ),
-				hivepress()->get_config( 'taxonomies' )
-			) as $type_name => $type_args ) {
+			// Verify nonce.
+			$is_verified = wp_verify_nonce( hp\get_array_value( $_POST, '_wpnonce' ), 'update-permalink' );
 
-				// Check permissions.
-				if ( ! hp\get_array_value( $type_args, 'public', true ) ) {
-					continue;
+			// Get post types and taxonomies.
+			$types = array_filter(
+				array_merge(
+					get_post_types( [ 'public' => true ], 'objects' ),
+					get_taxonomies( [ 'public' => true ], 'objects' )
+				),
+				function ( $type_args ) {
+					return strpos( $type_args->name, 'hp_' ) === 0;
 				}
+			);
+
+			foreach ( $types as $type_name => $type_args ) {
 
 				// Get field name.
+				$type_name   = hp\unprefix( $type_name );
 				$option_name = $type_name . '_slug';
 				$field_name  = hp\prefix( $option_name );
 
 				// Get field label.
-				$field_label = hp\get_array_value( $type_args['labels'], 'singular_name' );
+				$field_label = $type_args->labels->singular_name;
 
-				if ( hivepress()->translator->get_string( 'category' ) === $field_label && hivepress()->translator->get_string( $type_name ) ) {
-					$field_label = hivepress()->translator->get_string( $type_name );
+				if ( property_exists( $type_args, 'object_type' ) ) {
+					$type_group = hp\unprefix( hp\get_first_array_value( $type_args->object_type ) );
+
+					if ( hivepress()->translator->get_string( $type_group ) ) {
+						$field_label .= ' (' . hivepress()->translator->get_string( $type_group ) . ')';
+					}
 				}
 
 				// Add field.
@@ -386,7 +412,7 @@ final class Admin extends Component {
 					]
 				);
 
-				if ( isset( $_POST[ $field_name ] ) ) {
+				if ( $is_verified && isset( $_POST[ $field_name ] ) ) {
 
 					// Get field value.
 					$field_value = sanitize_title( wp_unslash( $_POST[ $field_name ] ) );
@@ -431,7 +457,7 @@ final class Admin extends Component {
 
 		// Render description.
 		if ( isset( $section['description'] ) ) {
-			echo '<p>' . esc_html( $section['description'] ) . '</p>';
+			echo '<p>' . hp\sanitize_html( $section['description'] ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped with wp_kses() in hp\sanitize_html().
 		}
 	}
 
@@ -460,7 +486,7 @@ final class Admin extends Component {
 			$output .= '<div ' . hp\html_attributes( $attributes ) . '>' . $field->render() . '</div>';
 		}
 
-		echo $output;
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Field HTML, fields escape their own output.
 	}
 
 	/**
@@ -545,7 +571,7 @@ final class Admin extends Component {
 	 */
 	protected function get_settings_tabs() {
 		return array_map(
-			function( $tab ) {
+			function ( $tab ) {
 				return hp\get_array_value( $tab, 'title' );
 			},
 			hp\sort_array( hivepress()->get_config( 'settings' ) )
@@ -564,7 +590,7 @@ final class Admin extends Component {
 		$tabs = array_keys( hp\sort_array( hivepress()->get_config( 'settings' ) ) );
 
 		$first_tab   = hp\get_first_array_value( $tabs );
-		$current_tab = hp\get_array_value( $_GET, 'tab', $first_tab );
+		$current_tab = hp\get_array_value( $_GET, 'tab', $first_tab ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only selects the current tab, nothing is saved.
 
 		// Set the default tab.
 		if ( ! in_array( $current_tab, $tabs, true ) ) {
@@ -572,6 +598,100 @@ final class Admin extends Component {
 		}
 
 		return $current_tab;
+	}
+
+	/**
+	 * Gets HivePress license key.
+	 *
+	 * @return string
+	 */
+	protected function get_license_key() {
+		$license_key = get_option( 'hp_hivepress_license_key' );
+
+		if ( ! $license_key ) {
+			return;
+		}
+
+		$license_keys = array_filter(
+			array_map(
+				function ( $key ) {
+					return preg_replace( '/[^a-zA-Z0-9]/', '', $key );
+				},
+				preg_split( '/[\r\n,]+/', (string) $license_key )
+			)
+		);
+
+		if ( ! $license_keys ) {
+			return;
+		}
+
+		return implode( ',', $license_keys );
+	}
+
+	/**
+	 * Gets HivePress purchases.
+	 *
+	 * @return mixed
+	 */
+	protected function get_purchases() {
+
+		// Get license key.
+		$license_key = $this->get_license_key();
+
+		if ( ! $license_key ) {
+			return [];
+		}
+
+		// Get cached purchases.
+		$purchases = hivepress()->cache->get_cache( 'purchases' );
+
+		if ( is_null( $purchases ) ) {
+			$purchases = [];
+
+			// Get API response.
+			$response = wp_remote_get(
+				'https://store.hivepress.io/api/v1/products?' . http_build_query(
+					[
+						'license_key' => $license_key,
+					]
+				)
+			);
+
+			if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) === 429 ) {
+				return false;
+			}
+
+			$response = json_decode( wp_remote_retrieve_body( $response ), true );
+
+			if ( is_array( $response ) && isset( $response['data'] ) ) {
+
+				// Get purchases.
+				foreach ( $response['data'] as $product ) {
+
+					// Add purchase.
+					$purchases[ $product['slug'] ] = [
+						'name' => $product['name'],
+						'slug' => $product['slug'],
+						'type' => $product['type'],
+					];
+				}
+			}
+
+			// Cache purchases.
+			hivepress()->cache->set_cache( 'purchases', null, $purchases, DAY_IN_SECONDS );
+		}
+
+		return $purchases;
+	}
+
+	/**
+	 * Clears cached purchases.
+	 */
+	public function clear_purchases_cache() {
+		hivepress()->cache->delete_cache( 'purchases' );
+
+		$this->clear_extensions_cache();
+		$this->clear_themes_cache();
 	}
 
 	/**
@@ -615,7 +735,7 @@ final class Admin extends Component {
 				$themes = array_merge(
 					$themes,
 					array_map(
-						function( $theme ) {
+						function ( $theme ) {
 							$theme = (array) $theme;
 
 							return array_merge(
@@ -631,10 +751,20 @@ final class Admin extends Component {
 				);
 			}
 
+			// Get purchases.
+			$purchases = $this->get_purchases();
+
+			// Get license key.
+			$license_key = $this->get_license_key();
+
 			// Set theme URLs.
 			$themes = array_map(
-				function( $theme ) {
+				function ( $theme ) use ( $purchases, $license_key ) {
 					$slug = sanitize_key( $theme['slug'] );
+
+					if ( isset( $purchases[ $slug ] ) ) {
+						$theme['download_url'] = 'https://store.hivepress.io/products/' . $slug . '/download/?license_key=' . $license_key;
+					}
 
 					$theme['preview_url'] = 'https://' . $slug . '.hivepress.io/';
 					$theme['buy_url']     = 'https://hivepress.io/themes/' . $slug . '/?utm_medium=referral&utm_source=dashboard';
@@ -694,6 +824,13 @@ final class Admin extends Component {
 	}
 
 	/**
+	 * Clears cached themes.
+	 */
+	public function clear_themes_cache() {
+		hivepress()->cache->delete_cache( 'themes' );
+	}
+
+	/**
 	 * Gets HivePress extensions.
 	 *
 	 * @param string $status Extensions status.
@@ -741,7 +878,7 @@ final class Admin extends Component {
 					$extensions,
 					array_filter(
 						array_map(
-							function( $extension ) {
+							function ( $extension ) {
 								$extension = (array) $extension;
 
 								return array_merge(
@@ -754,23 +891,47 @@ final class Admin extends Component {
 							},
 							$free_extensions->plugins
 						),
-						function( $extension ) {
-							return ! in_array( $extension['slug'], [ 'hivepress', 'hivepress-authentication' ], true );
+						function ( $extension ) {
+							return ! in_array( $extension['slug'], [ 'hivepress', 'hivepress-authentication', 'hivepress-paid-listings' ], true );
 						}
 					)
 				);
 			}
 
+			// Get referral ID.
+			$referral = null;
+
+			$stylesheet = get_template_directory() . '/style.css';
+
+			if ( file_exists( $stylesheet ) ) {
+				$referral = sanitize_key( hp\get_first_array_value( get_file_data( $stylesheet, [ 'HivePress ID' ] ) ) );
+			}
+
+			// Get purchases.
+			$purchases = $this->get_purchases();
+
+			// Get license key.
+			$license_key = $this->get_license_key();
+
 			// Set extension URLs.
 			$extensions = array_map(
-				function( $extension ) {
-					$path = preg_replace( '/^hivepress-/', '', $extension['slug'] ) . '/?utm_medium=referral&utm_source=dashboard';
+				function ( $extension ) use ( $referral, $purchases, $license_key ) {
+					$slug = preg_replace( '/^hivepress-/', '', $extension['slug'] );
+					$path = $slug . '/?utm_medium=referral&utm_source=dashboard';
+
+					if ( $referral ) {
+						$path .= '&ref=' . $referral;
+					}
+
+					if ( isset( $purchases[ $extension['slug'] ] ) ) {
+						$extension['download_url'] = 'https://store.hivepress.io/products/' . $extension['slug'] . '/download/?license_key=' . $license_key;
+					}
 
 					return array_merge(
 						$extension,
 						[
 							'buy_url'     => 'https://hivepress.io/extensions/' . $path,
-							'docs_url'    => 'https://hivepress.io/docs/extensions/' . $path,
+							'docs_url'    => 'https://docs.hivepress.io/extensions/' . $slug . '/',
 							'support_url' => 'https://community.hivepress.io/?utm_medium=referral&utm_source=dashboard',
 						]
 					);
@@ -799,7 +960,7 @@ final class Admin extends Component {
 			$extension_status = install_plugin_install_status( $extension );
 
 			// Set activation status.
-			if ( ! in_array( $extension_status['status'], [ 'install', 'update_available' ], true ) && ! is_plugin_active( $extension_path ) ) {
+			if ( $extension_status['file'] && ! is_plugin_active( $extension_path ) ) {
 				$extension_status = array_merge(
 					$extension_status,
 					[
@@ -832,13 +993,20 @@ final class Admin extends Component {
 		if ( 'all' !== $status ) {
 			$extensions = array_filter(
 				$extensions,
-				function( $extension ) use ( $status ) {
+				function ( $extension ) use ( $status ) {
 					return 'installed' === $status && 'install' !== $extension['status'];
 				}
 			);
 		}
 
 		return $extensions;
+	}
+
+	/**
+	 * Clears cached extensions.
+	 */
+	public function clear_extensions_cache() {
+		hivepress()->cache->delete_cache( 'all_extensions' );
 	}
 
 	/**
@@ -870,7 +1038,7 @@ final class Admin extends Component {
 		$tabs['installed']['count'] = count(
 			array_filter(
 				$extensions,
-				function( $extension ) {
+				function ( $extension ) {
 					return 'install' !== $extension['status'];
 				}
 			)
@@ -879,7 +1047,7 @@ final class Admin extends Component {
 		// Filter tabs.
 		$tabs = array_filter(
 			$tabs,
-			function( $tab ) {
+			function ( $tab ) {
 				return 0 !== $tab['count'];
 			}
 		);
@@ -899,7 +1067,7 @@ final class Admin extends Component {
 		$tabs = array_keys( $this->get_extensions_tabs() );
 
 		$first_tab   = hp\get_first_array_value( $tabs );
-		$current_tab = hp\get_array_value( $_GET, 'tab', $first_tab );
+		$current_tab = hp\get_array_value( $_GET, 'tab', $first_tab ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only selects the current tab, nothing is saved.
 
 		// Set the default tab.
 		if ( ! in_array( $current_tab, $tabs, true ) ) {
@@ -954,6 +1122,12 @@ final class Admin extends Component {
 	 * @return array
 	 */
 	protected function get_meta_boxes( $screen ) {
+
+		// Check screen.
+		if ( 'user' === $screen ) {
+			$screen = hp\prefix( $screen );
+		}
+
 		if ( empty( $this->meta_boxes ) ) {
 			$this->meta_boxes = [];
 
@@ -985,6 +1159,12 @@ final class Admin extends Component {
 					// Set field aliases.
 					foreach ( $args['fields'] as $field_name => $field ) {
 						if ( ! isset( $field['_alias'] ) ) {
+
+							// Set field relation.
+							if ( ! isset( $field['_external'] ) && hp\get_array_value( hp\get_array_value( $field, 'option_args' ), 'taxonomy' ) ) {
+								$field['_relation'] = 'many_to_many';
+							}
+
 							$args['fields'][ $field_name ] = array_merge(
 								$field,
 								[
@@ -993,6 +1173,11 @@ final class Admin extends Component {
 								]
 							);
 						}
+					}
+
+					// Check capability.
+					if ( isset( $args['_capability'] ) && ! current_user_can( $args['_capability'] ) ) {
+						continue;
 					}
 
 					// Add meta box.
@@ -1013,7 +1198,7 @@ final class Admin extends Component {
 	public function add_meta_boxes( $post_type, $post ) {
 
 		// Check permissions.
-		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+		if ( ! hp\is_class_instance( $post, 'WP_Post' ) || ! current_user_can( 'edit_post', $post->ID ) ) {
 			return;
 		}
 
@@ -1056,7 +1241,7 @@ final class Admin extends Component {
 		}
 
 		// Check action.
-		if ( hp\get_array_value( $_POST, 'action' ) !== 'editpost' ) {
+		if ( hp\get_array_value( $_POST, 'action' ) !== 'editpost' ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WordPress in post.php before saving the post.
 			return;
 		}
 
@@ -1074,7 +1259,7 @@ final class Admin extends Component {
 		remove_action( 'save_post', [ $this, 'update_meta_box' ] );
 
 		// Update field values.
-		foreach ( $this->get_meta_boxes( get_post_type() ) as $meta_box_name => $meta_box ) {
+		foreach ( $this->get_meta_boxes( get_post_type() ) as $meta_box ) {
 			foreach ( $meta_box['fields'] as $field_name => $field_args ) {
 
 				// Create field.
@@ -1083,22 +1268,38 @@ final class Admin extends Component {
 				if ( $field && ! $field->is_disabled() ) {
 
 					// Validate field.
-					$field->set_value( hp\get_array_value( $_POST, hp\prefix( $field_name ) ) );
+					$field->set_value( hp\get_array_value( $_POST, hp\prefix( $field_name ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WordPress in post.php before saving the post.
 
 					if ( $field->validate() ) {
 
 						// Update field value.
 						if ( $field->get_arg( '_external' ) ) {
+							$taxonomy = $field->get_arg( '_relation' ) === 'many_to_many' ? hp\get_array_value( $field->get_arg( 'option_args' ), 'taxonomy' ) : null;
+
 							if ( in_array( $field->get_value(), [ null, false ], true ) ) {
-								delete_post_meta( $post_id, $field->get_arg( '_alias' ) );
-							} else {
-								update_post_meta( $post_id, $field->get_arg( '_alias' ), $field->get_value() );
+								if ( $taxonomy ) {
+									wp_set_post_terms( $post_id, [], $taxonomy );
+								} else {
+									delete_post_meta( $post_id, $field->get_arg( '_alias' ) );
+								}
+							} elseif ( ! $field->get_arg( 'readonly' ) ) {
+								if ( $taxonomy ) {
+									wp_set_post_terms( $post_id, (array) $field->get_value(), $taxonomy );
+								} else {
+									update_post_meta( $post_id, $field->get_arg( '_alias' ), $field->get_value() );
+								}
 							}
 						} else {
+							$field_value = $field->get_value();
+
+							if ( in_array( $field->get_arg( '_alias' ), [ 'post_title', 'post_excerpt', 'post_content' ] ) ) {
+								$field_value = (string) $field_value;
+							}
+
 							wp_update_post(
 								[
 									'ID' => $post_id,
-									$field->get_arg( '_alias' ) => $field->get_value(),
+									$field->get_arg( '_alias' ) => $field_value,
 								]
 							);
 						}
@@ -1146,16 +1347,27 @@ final class Admin extends Component {
 
 				foreach ( hp\sort_array( $meta_box['fields'] ) as $field_name => $field_args ) {
 
+					// Get field name.
+					$field_name = hp\prefix( $field_name );
+
 					// Create field.
-					$field = hp\create_class_instance( '\HivePress\Fields\\' . $field_args['type'], [ array_merge( $field_args, [ 'name' => hp\prefix( $field_name ) ] ) ] );
+					$field = hp\create_class_instance( '\HivePress\Fields\\' . $field_args['type'], [ array_merge( $field_args, [ 'name' => $field_name ] ) ] );
 
 					if ( $field ) {
 
 						// Get field value.
 						$value = '';
 
-						if ( $field->get_arg( '_external' ) ) {
-							$value = get_post_meta( $post->ID, $field->get_arg( '_alias' ), true );
+						if ( isset( $args['defaults'] ) ) {
+							$value = hp\get_array_value( $args['defaults'], $field_name, '' );
+						} elseif ( $field->get_arg( '_external' ) ) {
+							$taxonomy = $field->get_arg( '_relation' ) === 'many_to_many' ? hp\get_array_value( $field->get_arg( 'option_args' ), 'taxonomy' ) : null;
+
+							if ( $taxonomy ) {
+								$value = wp_get_post_terms( $post->ID, $taxonomy, [ 'fields' => 'ids' ] );
+							} else {
+								$value = get_post_meta( $post->ID, $field->get_arg( '_alias' ), true );
+							}
 						} else {
 							$value = get_post_field( $field->get_arg( '_alias' ), $post );
 						}
@@ -1211,7 +1423,12 @@ final class Admin extends Component {
 			}
 		}
 
-		echo $output;
+		// Return output.
+		if ( ! hp\get_array_value( $args, 'echo', true ) ) {
+			return $output;
+		}
+
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Labels escaped with esc_html(), descriptions with wp_kses_post(), fields and blocks escape their own output.
 	}
 
 	/**
@@ -1251,7 +1468,7 @@ final class Admin extends Component {
 	public function update_term_box( $term_id ) {
 
 		// Check quick edit.
-		if ( isset( $_POST['_inline_edit'] ) ) {
+		if ( isset( $_POST['_inline_edit'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only detects quick edit requests to skip them.
 			return;
 		}
 
@@ -1267,7 +1484,7 @@ final class Admin extends Component {
 		remove_action( 'create_' . $term->taxonomy, [ $this, 'update_term_box' ] );
 
 		// Update field values.
-		foreach ( $this->get_meta_boxes( $term->taxonomy ) as $meta_box_name => $meta_box ) {
+		foreach ( $this->get_meta_boxes( $term->taxonomy ) as $meta_box ) {
 			foreach ( $meta_box['fields'] as $field_name => $field_args ) {
 
 				// Create field.
@@ -1276,7 +1493,7 @@ final class Admin extends Component {
 				if ( $field && ! $field->is_disabled() ) {
 
 					// Validate field.
-					$field->set_value( hp\get_array_value( $_POST, hp\prefix( $field_name ) ) );
+					$field->set_value( hp\get_array_value( $_POST, hp\prefix( $field_name ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WordPress before saving the term.
 
 					if ( $field->validate() ) {
 
@@ -1284,7 +1501,7 @@ final class Admin extends Component {
 						if ( $field->get_arg( '_external' ) ) {
 							if ( in_array( $field->get_value(), [ null, false ], true ) ) {
 								delete_term_meta( $term->term_id, $field->get_arg( '_alias' ) );
-							} else {
+							} elseif ( ! $field->get_arg( 'readonly' ) ) {
 								update_term_meta( $term->term_id, $field->get_arg( '_alias' ), $field->get_value() );
 							}
 						} else {
@@ -1320,7 +1537,7 @@ final class Admin extends Component {
 			$term_id = $term->term_id;
 		}
 
-		foreach ( $this->get_meta_boxes( $taxonomy ) as $meta_box_name => $meta_box ) {
+		foreach ( $this->get_meta_boxes( $taxonomy ) as $meta_box ) {
 			foreach ( hp\sort_array( $meta_box['fields'] ) as $field_name => $field_args ) {
 
 				// Create field.
@@ -1355,7 +1572,7 @@ final class Admin extends Component {
 
 						// Render description.
 						if ( $field->get_description() ) {
-							$output .= '<p>' . esc_html( $field->get_description() ) . '</p>';
+							$output .= '<p>' . hp\sanitize_html( $field->get_description() ) . '</p>';
 						}
 
 						$output .= '</div>';
@@ -1392,7 +1609,7 @@ final class Admin extends Component {
 
 						// Render description.
 						if ( $field->get_description() ) {
-							$output .= '<p class="description">' . esc_html( $field->get_description() ) . '</p>';
+							$output .= '<p class="description">' . hp\sanitize_html( $field->get_description() ) . '</p>';
 						}
 
 						$output .= '</td>';
@@ -1402,14 +1619,154 @@ final class Admin extends Component {
 			}
 		}
 
-		echo $output;
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Labels escaped with esc_html(), descriptions with wp_kses() in hp\sanitize_html(), fields escape their own output.
+	}
+
+	/**
+	 * Updates user box values.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public function update_user_boxes( $user_id ) {
+
+		// Check permissions.
+		if ( ! current_user_can( 'edit_users' ) ) {
+			return;
+		}
+
+		// Remove actions.
+		remove_action( 'personal_options_update', [ $this, 'update_user_boxes' ] );
+		remove_action( 'edit_user_profile_update', [ $this, 'update_user_boxes' ] );
+
+		// Update field values.
+		foreach ( $this->get_meta_boxes( 'user' ) as $meta_box ) {
+			foreach ( $meta_box['fields'] as $field_name => $field_args ) {
+
+				// Create field.
+				$field = hp\create_class_instance( '\HivePress\Fields\\' . $field_args['type'], [ $field_args ] );
+
+				if ( $field && ! $field->is_disabled() ) {
+
+					// Validate field.
+					$field->set_value( hp\get_array_value( $_POST, hp\prefix( $field_name ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified by WordPress in user-edit.php before saving the profile.
+
+					if ( $field->validate() ) {
+
+						// Update field value.
+						if ( $field->get_arg( '_external' ) ) {
+							if ( in_array( $field->get_value(), [ null, false ], true ) ) {
+								delete_user_meta( $user_id, $field->get_arg( '_alias' ) );
+							} elseif ( ! $field->get_arg( 'readonly' ) ) {
+								update_user_meta( $user_id, $field->get_arg( '_alias' ), $field->get_value() );
+							}
+						} else {
+							wp_update_user(
+								[
+									'ID' => $user_id,
+									$field->get_arg( '_alias' ) => $field->get_value(),
+								]
+							);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Renders user box fields.
+	 *
+	 * @param WP_User $user User object.
+	 */
+	public function render_user_boxes( $user ) {
+		$output = '';
+
+		// Check permissions.
+		if ( ! current_user_can( 'edit_users' ) ) {
+			return;
+		}
+
+		foreach ( $this->get_meta_boxes( 'user' ) as $meta_box ) {
+
+			// Check fields.
+			if ( ! $meta_box['fields'] ) {
+				continue;
+			}
+
+			// Render title.
+			$output .= '<h2>' . esc_html( $meta_box['title'] ) . '</h2>';
+			$output .= '<table class="form-table hp-form" role="presentation">';
+
+			foreach ( hp\sort_array( $meta_box['fields'] ) as $field_name => $field_args ) {
+
+				// Create field.
+				$field = hp\create_class_instance( '\HivePress\Fields\\' . $field_args['type'], [ array_merge( $field_args, [ 'name' => hp\prefix( $field_name ) ] ) ] );
+
+				if ( $field ) {
+
+					// Get field attributes.
+					$attributes = [
+						'class' => 'form-field hp-form--table',
+					];
+
+					if ( $field->get_arg( '_parent' ) ) {
+						$attributes['data-component'] = 'field';
+						$attributes['data-parent']    = hp\prefix( $field->get_arg( '_parent' ) );
+					}
+
+					$output .= '<tr ' . hp\html_attributes( $attributes ) . '>';
+
+					// Render label.
+					$output .= '<th><label class="hp-field__label"><span>' . esc_html( $field->get_label() ) . '</span>';
+
+					if ( $field->get_statuses() ) {
+						$output .= ' <small>(' . esc_html( implode( ', ', $field->get_statuses() ) ) . ')</small>';
+					}
+
+					$output .= '</label></th>';
+
+					// Get field value.
+					$value = '';
+
+					if ( $field->get_arg( '_external' ) ) {
+						$value = get_user_meta( $user->ID, $field->get_arg( '_alias' ), true );
+					} else {
+						$value = $user->get( $field->get_arg( '_alias' ) );
+					}
+
+					// Set field value.
+					if ( '' !== $value ) {
+						$field->set_value( $value );
+					}
+
+					// Render field.
+					$output .= '<td>';
+
+					$output .= $field->render();
+
+					// Render description.
+					if ( $field->get_description() ) {
+						$output .= '<p class="description">' . do_shortcode( wp_kses_post( $field->get_description() ) ) . '</p>';
+					}
+
+					$output .= '</td>';
+					$output .= '</tr>';
+				}
+			}
+
+			$output .= '</table>';
+		}
+
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Titles and labels escaped with esc_html(), descriptions with wp_kses_post(), fields escape their own output.
 	}
 
 	/**
 	 * Checks user access.
 	 */
 	public function check_access() {
-		if ( ! wp_doing_ajax() && get_option( 'hp_user_disable_backend' ) && ! current_user_can( 'publish_posts' ) ) {
+		global $pagenow;
+
+		if ( ! wp_doing_ajax() && 'admin-post.php' !== $pagenow && get_option( 'hp_user_disable_backend' ) && ! current_user_can( 'publish_posts' ) ) {
 			wp_safe_redirect( hivepress()->router->get_url( 'user_account_page' ) );
 
 			exit;
@@ -1420,9 +1777,7 @@ final class Admin extends Component {
 	 * Enqueues scripts.
 	 */
 	public function enqueue_scripts() {
-		global $pagenow;
-
-		if ( in_array( $pagenow, [ 'edit-tags.php', 'term.php' ], true ) ) {
+		if ( $this->is_admin_page() ) {
 			wp_enqueue_media();
 		}
 	}
@@ -1456,6 +1811,94 @@ final class Admin extends Component {
 		// Add default notices.
 		$notices = [];
 
+		if ( $this->is_admin_page() ) {
+
+			// Get cached notices.
+			$notices = hivepress()->cache->get_cache( 'notices' );
+
+			if ( is_null( $notices ) ) {
+				$notices = [];
+
+				// Get API response.
+				$response = json_decode(
+					wp_remote_retrieve_body(
+						wp_remote_get( 'https://store.hivepress.io/api/v1/notices' )
+					),
+					true
+				);
+
+				if ( is_array( $response ) && isset( $response['data'] ) ) {
+
+					// Check notice product.
+					$is_product_active = function ( $slug ) {
+						if ( strpos( $slug, 'hivepress-' ) === 0 ) {
+							return hivepress()->get_version( str_replace( '-', '_', substr( $slug, 10 ) ) );
+						}
+
+						return get_template() === $slug;
+					};
+
+					foreach ( $response['data'] as $notice ) {
+
+						// Check notice delay.
+						if ( $installed_time > time() - DAY_IN_SECONDS * absint( hp\get_array_value( $notice, 'delay' ) ) ) {
+							continue;
+						}
+
+						// Check notice products.
+						$included_products = (array) hp\get_array_value( $notice, 'included_products' );
+						$excluded_products = (array) hp\get_array_value( $notice, 'excluded_products' );
+
+						if ( ( $included_products && ! array_filter( $included_products, $is_product_active ) ) || array_filter( $excluded_products, $is_product_active ) ) {
+							continue;
+						}
+
+						// Add notice.
+						$notices[ 'notice_' . absint( $notice['id'] ) ] = [
+							'type'        => sanitize_key( $notice['type'] ),
+							'dismissible' => true,
+							'text'        => hp\sanitize_html( $notice['text'] ),
+						];
+
+						if ( count( $notices ) > 2 ) {
+							break;
+						}
+					}
+
+					// Cache notices.
+					hivepress()->cache->set_cache( 'notices', null, $notices, DAY_IN_SECONDS );
+				}
+			}
+		}
+
+		// Check valid purchases.
+		$purchases = $this->get_purchases();
+
+		if ( is_array( $purchases ) ) {
+			$products = array_filter(
+				array_merge( $this->get_themes(), $this->get_extensions() ),
+				function ( $product ) use ( $purchases ) {
+					return isset( $product['price'] ) && 'bundle' !== $product['slug'] && in_array( $product['status'], [ 'installed', 'latest_installed', 'activate', 'active' ] ) && ! isset( $purchases[ $product['slug'] ] );
+				}
+			);
+
+			if ( $products ) {
+				$product_names = implode( ', ', array_column( $products, 'name' ) );
+
+				$notices[ 'license_request_' . md5( $product_names ) ] = [
+					'type'        => 'warning',
+					'dismissible' => true,
+					'text'        => sprintf(
+						/* translators: 1: settings URL, 2: unlicensed products. */
+						hp\sanitize_html( __( 'Please <a href="%1$s">add the license keys</a> for the installed premium HivePress themes and extensions to keep receiving security and feature updates: %2$s.', 'hivepress' ) ),
+						esc_url( admin_url( 'admin.php?page=hp_settings&tab=integrations' ) ),
+						$product_names
+					),
+				];
+			}
+		}
+
+		// Check theme support.
 		if ( ! current_theme_supports( 'hivepress' ) ) {
 			$notices['incompatible_theme'] = [
 				'type'        => 'warning',
@@ -1468,6 +1911,7 @@ final class Admin extends Component {
 			];
 		}
 
+		// Suggest adding review.
 		if ( $installed_time < time() - WEEK_IN_SECONDS * 2 ) {
 			$notices['review_request'] = [
 				'type'        => 'info',
@@ -1478,15 +1922,58 @@ final class Admin extends Component {
 					'https://wordpress.org/support/plugin/hivepress/reviews/'
 				),
 			];
-		} elseif ( $installed_time < time() - DAY_IN_SECONDS * 2 && get_template() === 'listinghive' && ! get_option( 'hp_hivepress_license_key' ) ) {
-			$notices['upgrade_request'] = [
+		}
+
+		if ( $installed_time < time() - DAY_IN_SECONDS * 2 ) {
+
+			// Suggest premium products.
+			if ( get_template() === 'listinghive' && ! get_option( 'hp_hivepress_license_key' ) ) {
+				$notices['upgrade_request'] = [
+					'type'        => 'info',
+					'dismissible' => true,
+					'text'        => sprintf(
+						/* translators: %s: link URL. */
+						hp\sanitize_html( __( 'Great start with HivePress! Check out our <a href="%1$s">premium themes</a> and <a href="%2$s">extensions</a> for more tailored design and functionality.', 'hivepress' ) ),
+						esc_url( admin_url( 'admin.php?page=hp_themes' ) ),
+						esc_url( admin_url( 'admin.php?page=hp_extensions' ) )
+					),
+				];
+			}
+
+			// Request usage sharing.
+			if ( ! get_option( 'hp_hivepress_allow_tracking' ) ) {
+				$notices['usage_tracking'] = [
+					'type'        => 'info',
+					'option'      => 'hivepress_allow_tracking',
+					'dismissible' => true,
+					/* translators: %s: terms URL. */
+					'text'        => sprintf( hp\sanitize_html( __( 'Help us make HivePress better by sharing <a href="%s" target="_blank">non-sensitive usage data</a> or dismiss this notice to opt out.', 'hivepress' ) ), 'https://hivepress.io/usage-tracking/' ) . '&nbsp;&nbsp;<a href="#" class="button">' . esc_html__( 'Share Usage Data', 'hivepress' ) . '</a>',
+				];
+			}
+		}
+
+		// Suggest website showcase.
+		if ( $installed_time < time() - MONTH_IN_SECONDS * 2 ) {
+			$notices['showcase_request'] = [
 				'type'        => 'info',
 				'dismissible' => true,
 				'text'        => sprintf(
 					/* translators: %s: link URL. */
-					hp\sanitize_html( __( 'Great start with HivePress! Check out our <a href="%1$s">premium themes</a> and <a href="%2$s">extensions</a> for more tailored design and functionality.', 'hivepress' ) ),
-					esc_url( admin_url( 'admin.php?page=hp_themes' ) ),
-					esc_url( admin_url( 'admin.php?page=hp_extensions' ) )
+					hp\sanitize_html( __( 'Have you already launched this website? Please submit it to the <a href="%s" target="_blank">HivePress Showcase</a> to inspire others.', 'hivepress' ) ),
+					'https://hivepress.io/showcase/'
+				),
+			];
+		}
+
+		// Suggest expert program.
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG && $installed_time < time() - WEEK_IN_SECONDS ) {
+			$notices['expert_request'] = [
+				'type'        => 'info',
+				'dismissible' => true,
+				'text'        => sprintf(
+					/* translators: %s: link URL. */
+					hp\sanitize_html( __( 'Are you a developer familiar with HivePress? Join the <a href="%s" target="_blank">HivePress Experts</a> program to regularly get new clients.', 'hivepress' ) ),
+					'https://hivepress.io/experts/'
 				),
 			];
 		}
@@ -1509,7 +1996,7 @@ final class Admin extends Component {
 		}
 
 		// Render settings errors.
-		if ( 'admin.php' === $pagenow && 'hp_settings' === hp\get_array_value( $_GET, 'page' ) ) {
+		if ( 'admin.php' === $pagenow && 'hp_settings' === (string) hp\get_array_value( $_GET, 'page' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the current admin page, nothing is saved.
 			ob_start();
 
 			settings_errors();
@@ -1518,7 +2005,7 @@ final class Admin extends Component {
 			ob_end_clean();
 		}
 
-		echo $output;
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Notices escaped with wp_kses() in render_notice(), settings error messages escaped with esc_html() when added.
 	}
 
 	/**
@@ -1536,6 +2023,7 @@ final class Admin extends Component {
 				'type'        => 'info',
 				'name'        => '',
 				'text'        => '',
+				'option'      => null,
 				'dismissible' => false,
 				'inline'      => false,
 			],
@@ -1561,6 +2049,10 @@ final class Admin extends Component {
 					'class' => [ 'notice' ],
 				]
 			);
+		}
+
+		if ( $args['option'] ) {
+			$attributes['data-option'] = $args['option'];
 		}
 
 		if ( $args['dismissible'] ) {
@@ -1593,7 +2085,7 @@ final class Admin extends Component {
 		if ( $text ) {
 			$output .= '<div class="hp-tooltip">';
 			$output .= '<span class="hp-tooltip__icon dashicons dashicons-editor-help"></span>';
-			$output .= '<div class="hp-tooltip__text">' . wp_kses_post( $text ) . '</div>';
+			$output .= '<div class="hp-tooltip__text">' . do_shortcode( wp_kses_post( $text ) ) . '</div>';
 			$output .= '</div>';
 		}
 
@@ -1628,6 +2120,186 @@ final class Admin extends Component {
 
 		$output .= hivepress()->request->get_context( 'admin_footer' );
 
-		echo $output;
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Modal block HTML, blocks escape their own output.
+	}
+
+	/**
+	 * Sets footer text.
+	 *
+	 * @param string $text Footer text.
+	 * @return string
+	 */
+	public function set_footer_text( $text ) {
+		if ( $this->is_admin_page() ) {
+			$text = '<span id="footer-thankyou">' . sprintf(
+				/* translators: %s: link URL. */
+				hp\sanitize_html( __( 'Thanks for using HivePress ❤️ Your <a href="%s" target="_blank">review</a> matters.', 'hivepress' ) ),
+				'https://wordpress.org/support/plugin/hivepress/reviews/'
+			) . '</span>';
+		}
+
+		return $text;
+	}
+
+	/**
+	 * Shares usage data.
+	 */
+	public function share_usage_data() {
+
+		// Check settings.
+		if ( ! get_option( 'hp_hivepress_allow_tracking' ) ) {
+			return;
+		}
+
+		// Set defaults.
+		$data = [
+			'url'       => home_url(),
+			'date'      => gmdate( 'Y-m-d' ),
+			'email'     => get_bloginfo( 'admin_email' ),
+			'language'  => get_locale(),
+			'timezone'  => wp_timezone_string(),
+			'version'   => get_bloginfo( 'version' ),
+			'multisite' => is_multisite(),
+		];
+
+		if ( get_option( 'hp_installed_time' ) ) {
+			$data['lifetime'] = ceil( ( time() - absint( get_option( 'hp_installed_time' ) ) ) / DAY_IN_SECONDS );
+		}
+
+		// Get stats.
+		$data['stats'] = [
+			'listings' => wp_count_posts( 'hp_listing' )->publish,
+			'vendors'  => wp_count_posts( 'hp_vendor' )->publish,
+			'users'    => get_user_count(),
+		];
+
+		// Get theme.
+		$theme = wp_get_theme( get_template() );
+
+		$data['theme'] = [
+			'slug' => get_template(),
+		];
+
+		if ( $theme->exists() ) {
+			$data['theme'] = array_merge(
+				$data['theme'],
+				array_filter(
+					array_combine(
+						[
+							'name',
+							'version',
+							'url',
+							'author',
+							'author_url',
+						],
+						array_map(
+							function ( $header ) use ( $theme ) {
+								return $theme->get( $header );
+							},
+							[
+								'Name',
+								'Version',
+								'ThemeURI',
+								'Author',
+								'AuthorURI',
+							]
+						)
+					)
+				)
+			);
+		}
+
+		// Get plugins.
+		$data['plugins'] = array_filter(
+			array_map(
+				function ( $plugin ) {
+					$file = WP_PLUGIN_DIR . '/' . $plugin;
+
+					if ( file_exists( $file ) ) {
+						$headers = array_filter(
+							get_file_data(
+								$file,
+								[
+									'name'       => 'Plugin Name',
+									'version'    => 'Version',
+									'url'        => 'Plugin URI',
+									'author'     => 'Author',
+									'author_url' => 'Author URI',
+								]
+							)
+						);
+
+						$headers['slug'] = basename( $plugin, '.php' );
+
+						return $headers;
+					}
+				},
+				(array) get_option( 'active_plugins' )
+			)
+		);
+
+		// Get settings.
+		$settings = hivepress()->get_config( 'settings' );
+
+		unset( $settings['integrations'] );
+
+		// Get options.
+		$options = [
+			'users_can_register',
+			'default_role',
+			'date_format',
+			'time_format',
+			'start_of_week',
+			'show_on_front',
+			'blog_public',
+			'permalink_structure',
+		];
+
+		foreach ( $settings as $tab ) {
+			foreach ( hp\get_array_value( $tab, 'sections', [] ) as $section ) {
+				foreach ( array_keys( hp\get_array_value( $section, 'fields', [] ) ) as $field ) {
+					$options[] = hp\prefix( $field );
+				}
+			}
+		}
+
+		$data['options'] = array_filter(
+			wp_load_alloptions(),
+			function ( $value, $option ) use ( $options ) {
+				return in_array( $option, $options ) && strlen( (string) $value );
+			},
+			ARRAY_FILTER_USE_BOTH
+		);
+
+		// Get PHP info.
+		$configs = [
+			'max_execution_time',
+			'max_input_time',
+			'memory_limit',
+			'upload_max_filesize',
+		];
+
+		$data['php'] = array_combine(
+			$configs,
+			array_map(
+				function ( $config ) {
+					return ini_get( $config );
+				},
+				$configs
+			)
+		);
+
+		$data['php']['version'] = phpversion();
+
+		// Send usage data.
+		wp_remote_post(
+			'https://hivepress.io/api/v1/feedback',
+			[
+				'body' => [
+					'action' => 'share_usage_data',
+					'data'   => wp_json_encode( $data ),
+				],
+			]
+		);
 	}
 }

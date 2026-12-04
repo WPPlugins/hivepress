@@ -236,7 +236,7 @@ abstract class Field {
 		if ( 'hidden' === $this->display_type ) {
 			$this->attributes = array_filter(
 				$this->attributes,
-				function( $name ) {
+				function ( $name ) {
 					return strpos( $name, 'data-' ) === 0;
 				},
 				ARRAY_FILTER_USE_KEY
@@ -410,6 +410,17 @@ abstract class Field {
 	}
 
 	/**
+	 * Escapes field value for display.
+	 *
+	 * @param mixed $value Field value.
+	 * @param bool  $raw Is raw value?
+	 * @return mixed
+	 */
+	protected function escape_display_value( $value, $raw = false ) {
+		return $value;
+	}
+
+	/**
 	 * Sets parent field value.
 	 *
 	 * @param mixed $value Field value.
@@ -444,9 +455,11 @@ abstract class Field {
 
 	/**
 	 * Updates SQL filter.
+	 *
+	 * @param bool $force Force update?
 	 */
-	final public function update_filter() {
-		if ( ! is_null( $this->value ) && static::get_meta( 'filterable' ) ) {
+	final public function update_filter( $force = false ) {
+		if ( $force || ( ! is_null( $this->value ) && static::get_meta( 'filterable' ) ) ) {
 			$this->add_filter();
 		}
 	}
@@ -510,8 +523,9 @@ abstract class Field {
 		$this->errors = [];
 
 		if ( $this->required && is_null( $this->value ) ) {
+
 			/* translators: %s: field label. */
-			$this->add_errors( sprintf( esc_html__( '"%s" field is required.', 'hivepress' ), $this->get_label( true ) ) );
+			$this->errors['required'] = sprintf( esc_html__( '"%s" field is required.', 'hivepress' ), $this->get_label( true ) );
 		}
 
 		return empty( $this->errors );
@@ -535,7 +549,7 @@ abstract class Field {
 		$shortcode = hp\has_shortcode( $this->display_template );
 
 		// Get value.
-		$value = $this->get_display_value();
+		$value = $this->escape_display_value( $this->get_display_value() );
 
 		foreach ( hp\get_class_parents( static::class ) as $class ) {
 
@@ -544,26 +558,68 @@ abstract class Field {
 			 *
 			 * @hook hivepress/v1/fields/{field_type}/display_value
 			 * @param {string} $value Display value.
+			 * @param {object} $field Field object.
 			 * @return {string} Display value.
 			 */
 			$value = apply_filters( 'hivepress/v1/fields/' . hp\get_class_name( $class ) . '/display_value', $value, $this );
 		}
 
+		// @deprecated since version 1.8.3.
 		if ( $shortcode ) {
-			$value = strip_shortcodes( $value );
+			$value = hp\strip_shortcodes( $value );
 		}
 
-		// Render output.
-		$output = hp\replace_tokens(
-			array_merge(
-				$this->context,
-				[
-					'label' => '<strong>' . $this->label . '</strong>',
-					'value' => $value,
-				]
-			),
-			$this->display_template
+		// Get tokens.
+		$tokens = array_merge(
+			$this->context,
+			[
+				'label'     => '<strong>' . $this->label . '</strong>',
+				'value'     => $value,
+				'raw_value' => is_array( $this->value ) ? '' : $this->escape_display_value( (string) $this->value, true ),
+			]
 		);
+
+		// Render output.
+		$output = '';
+
+		$parts = preg_split( '/(\s[\w:.-]+\s*=\s*(?:"[^"<]*"|\'[^\'<]*\'|[^\s"\'<>]+)(?=[^<]*>))/', (string) $this->display_template, -1, PREG_SPLIT_DELIM_CAPTURE );
+
+		foreach ( $parts as $index => $part ) {
+			if ( strpos( $part, '%' ) === false ) {
+				$output .= $part;
+			} elseif ( $index % 2 && preg_match( '/^(\s*([^=\s]+)\s*=\s*)(["\']?)(.*)\3$/s', $part, $matches ) ) {
+				$attribute = hp\replace_tokens( $tokens, $matches[4], true );
+
+				if ( $attribute !== $matches[4] ) {
+					$name = strtolower( $matches[2] );
+
+					if ( 'style' === $name ) {
+						$attribute = esc_attr( safecss_filter_attr( $attribute ) );
+					} elseif ( in_array( $name, [ 'href', 'src', 'action', 'formaction', 'xlink:href' ], true ) && strpbrk( strstr( $matches[4], '%', true ), ':/?#' ) === false ) {
+						$attribute = esc_url( $attribute );
+					} else {
+						$attribute = hp\replace_tokens(
+							array_map(
+								function( $token ) {
+									return is_scalar( $token ) ? esc_attr( $token ) : $token;
+								},
+								$tokens
+							),
+							$matches[4],
+							true
+						);
+					}
+
+					$quote = $matches[3] ? $matches[3] : '"';
+
+					$part = $matches[1] . $quote . $attribute . $quote;
+				}
+
+				$output .= $part;
+			} else {
+				$output .= hp\replace_tokens( $tokens, $part, true );
+			}
+		}
 
 		if ( $shortcode ) {
 			$output = do_shortcode( $output );

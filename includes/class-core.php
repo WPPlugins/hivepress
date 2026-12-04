@@ -84,7 +84,7 @@ final class Core {
 		add_action( 'init', [ $this, 'install' ], 10000 );
 
 		// Setup HivePress.
-		add_action( 'plugins_loaded', [ $this, 'setup' ] );
+		add_action( 'plugins_loaded', [ $this, 'setup' ], -10 );
 	}
 
 	/**
@@ -242,6 +242,20 @@ final class Core {
 		 */
 		$extensions = apply_filters( 'hivepress/v1/extensions', [ dirname( HP_FILE ) ] );
 
+		// Add updater if available.
+		if ( ! isset( $extensions['updates'] ) ) {
+			$path = '/vendor/hivepress/hivepress-updates';
+
+			foreach ( $extensions as $dir ) {
+				if ( file_exists( $dir . $path . '/hivepress-updates.php' ) ) {
+					$extensions['updates'] = $dir . $path;
+
+					break;
+				}
+			}
+		}
+
+		// Add extension details.
 		foreach ( $extensions as $name => $dir ) {
 			if ( is_array( $dir ) ) {
 
@@ -291,7 +305,7 @@ final class Core {
 			$dirname    = basename( $dir );
 			$textdomain = hp\sanitize_slug( $dirname );
 
-			load_plugin_textdomain( $textdomain, false, $dirname . '/languages' );
+			load_plugin_textdomain( $textdomain, false, $dirname . '/languages' ); // phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Loads translations for HivePress and its extensions in one place, to avoid duplicating this code in each extension.
 		}
 	}
 

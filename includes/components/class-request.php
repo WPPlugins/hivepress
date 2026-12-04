@@ -27,9 +27,6 @@ final class Request extends Component {
 	 */
 	public function __construct( $args = [] ) {
 
-		// Set the current user.
-		add_action( 'init', [ $this, 'set_user' ], 1 );
-
 		// Set request context.
 		add_action( 'init', [ $this, 'set_request_context' ], 100 );
 
@@ -47,7 +44,7 @@ final class Request extends Component {
 		// Filter parameters.
 		$params = array_filter(
 			$wp_query->query_vars,
-			function( $param ) {
+			function ( $param ) {
 				return strpos( $param, 'hp_' ) === 0;
 			},
 			ARRAY_FILTER_USE_KEY
@@ -82,21 +79,51 @@ final class Request extends Component {
 	}
 
 	/**
-	 * Sets the current user.
-	 */
-	public function set_user() {
-		if ( is_user_logged_in() ) {
-			$this->set_context( 'user', Models\User::query()->get_by_id( wp_get_current_user() ) );
-		}
-	}
-
-	/**
 	 * Gets the current user.
 	 *
 	 * @return object
 	 */
 	public function get_user() {
 		return $this->get_context( 'user' );
+	}
+
+	/**
+	 * Sets the current post.
+	 *
+	 * @param WP_Post $current_post Post object.
+	 * @param bool    $force Force override?
+	 */
+	public function set_post( $current_post, $force = true ) {
+		global $post;
+
+		if ( $post && ! $force ) {
+			return;
+		}
+
+		$this->set_context( 'post', $post );
+
+		$post = $current_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		setup_postdata( $post );
+	}
+
+	/**
+	 * Resets the default post.
+	 */
+	public function reset_post() {
+		global $post;
+
+		$default_post = $this->get_context( 'post' );
+
+		if ( ! $default_post ) {
+			return;
+		}
+
+		$post = $default_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		wp_reset_postdata();
+
+		$this->set_context( 'post', null );
 	}
 
 	/**
@@ -124,6 +151,9 @@ final class Request extends Component {
 		if ( ! is_user_logged_in() || hp\is_rest() ) {
 			return;
 		}
+
+		// Set current user.
+		$this->set_context( 'user', Models\User::query()->get_by_id( wp_get_current_user() ) );
 
 		/**
 		 * Filters the current request context. You can use this hook to store some request-specific values and retrieve them anywhere in the code with the `hivepress()->request->get_context( 'context_key' )` method.

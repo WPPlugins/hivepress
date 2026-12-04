@@ -64,10 +64,11 @@ final class Attachment extends Controller {
 					 * )
 					 */
 					'attachment_upload_action' => [
-						'base'   => 'attachments_resource',
-						'method' => 'POST',
-						'action' => [ $this, 'upload_attachment' ],
-						'rest'   => true,
+						'base'     => 'attachments_resource',
+						'method'   => 'POST',
+						'action'   => [ $this, 'upload_attachment' ],
+						'throttle' => 50,
+						'rest'     => true,
 					],
 
 					/**
@@ -81,10 +82,11 @@ final class Attachment extends Controller {
 					 * )
 					 */
 					'attachment_update_action' => [
-						'base'   => 'attachment_resource',
-						'method' => 'POST',
-						'action' => [ $this, 'update_attachment' ],
-						'rest'   => true,
+						'base'     => 'attachment_resource',
+						'method'   => 'POST',
+						'action'   => [ $this, 'update_attachment' ],
+						'throttle' => 100,
+						'rest'     => true,
 					],
 
 					/**
@@ -97,10 +99,11 @@ final class Attachment extends Controller {
 					 * )
 					 */
 					'attachment_delete_action' => [
-						'base'   => 'attachment_resource',
-						'method' => 'DELETE',
-						'action' => [ $this, 'delete_attachment' ],
-						'rest'   => true,
+						'base'     => 'attachment_resource',
+						'method'   => 'DELETE',
+						'action'   => [ $this, 'delete_attachment' ],
+						'throttle' => 50,
+						'rest'     => true,
 					],
 				],
 			],
@@ -137,23 +140,16 @@ final class Attachment extends Controller {
 			return hp\rest_error( 400 );
 		}
 
-		// Get user ID.
-		$user_id = $parent->get_user__id();
-
-		if ( $parent::_get_meta( 'type' ) === 'user' ) {
-			$user_id = $parent->get_id();
-		}
-
-		// Check permissions.
-		if ( ! current_user_can( 'edit_others_posts' ) && ( get_current_user_id() !== $user_id || ( $parent::_get_meta( 'type' ) === 'post' && ! in_array( $parent->get_status(), [ 'auto-draft', 'draft', 'publish' ], true ) ) ) ) {
-			return hp\rest_error( 403 );
-		}
-
 		// Get parent field.
 		$parent_field = hp\get_array_value( $parent->_get_fields(), sanitize_key( $request->get_param( 'parent_field' ) ) );
 
 		if ( empty( $parent_field ) || $parent_field::get_meta( 'name' ) !== 'attachment_upload' ) {
 			return hp\rest_error( 400 );
+		}
+
+		// Check permissions.
+		if ( ! current_user_can( 'edit_others_posts' ) && ! hivepress()->attachment->is_editable_parent( $parent, $parent_field->get_name() ) ) {
+			return hp\rest_error( 403 );
 		}
 
 		// Get attachments.
@@ -172,23 +168,30 @@ final class Attachment extends Controller {
 		}
 
 		// Check file.
-		if ( ! isset( $_FILES['file'] ) ) {
+		if ( ! isset( $_FILES['file'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- REST API request; WordPress requires a valid REST nonce for cookie authentication, otherwise the user is not logged in.
 			return hp\rest_error( 400 );
 		}
 
 		// Check file format.
-		if ( $parent_field->get_formats() && ! hivepress()->attachment->is_valid_file( $_FILES['file']['tmp_name'], $_FILES['file']['name'], $parent_field->get_formats() ) ) {
+		if ( $parent_field->get_formats() && ! hivepress()->attachment->is_valid_file( $_FILES['file']['tmp_name'], $_FILES['file']['name'], $parent_field->get_formats() ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- REST API request with WordPress REST nonce check; the file type is validated by wp_check_filetype_and_ext() in is_valid_file() and by media_handle_upload().
 
 			/* translators: %s: file extensions. */
 			return hp\rest_error( 400, sprintf( esc_html__( 'Only %s files are allowed.', 'hivepress' ), strtoupper( implode( ', ', $parent_field->get_formats() ) ) ) );
+		}
+
+		// Check file size.
+		if ( $_FILES['file']['size'] > $parent_field->get_max_size() ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated -- REST API request with WordPress REST nonce check; the file array is set by PHP for every upload.
+
+			/* translators: %s: file size. */
+			return hp\rest_error( 400, sprintf( esc_html__( 'The file size must not exceed %s.', 'hivepress' ), size_format( $parent_field->get_max_size() ) ) );
 		}
 
 		// Get file callback.
 		$file_callback = null;
 
 		if ( $parent_field->is_protected() ) {
-			$file_callback = function( $dir, $filename, $ext ) {
-				if ( strlen( $filename ) ) {
+			$file_callback = function ( $dir, $filename, $ext ) {
+				if ( strlen( (string) $filename ) ) {
 
 					/**
 					 * Filters the attachment filename before the uploading.
@@ -309,15 +312,8 @@ final class Attachment extends Controller {
 			return hp\rest_error( 400 );
 		}
 
-		// Get user ID.
-		$user_id = $parent->get_user__id();
-
-		if ( $parent::_get_meta( 'type' ) === 'user' ) {
-			$user_id = $parent->get_id();
-		}
-
 		// Check permissions.
-		if ( ! current_user_can( 'edit_others_posts' ) && ( get_current_user_id() !== $user_id || ( $parent::_get_meta( 'type' ) === 'post' && ! in_array( $parent->get_status(), [ 'auto-draft', 'draft', 'publish' ], true ) ) ) ) {
+		if ( ! current_user_can( 'edit_others_posts' ) && ! hivepress()->attachment->is_editable_parent( $parent, $attachment->get_parent_field() ) ) {
 			return hp\rest_error( 403 );
 		}
 
@@ -366,15 +362,8 @@ final class Attachment extends Controller {
 			return hp\rest_error( 400 );
 		}
 
-		// Get user ID.
-		$user_id = $parent->get_user__id();
-
-		if ( $parent::_get_meta( 'type' ) === 'user' ) {
-			$user_id = $parent->get_id();
-		}
-
 		// Check permissions.
-		if ( ! current_user_can( 'delete_others_posts' ) && ( get_current_user_id() !== $user_id || ( $parent::_get_meta( 'type' ) === 'post' && ! in_array( $parent->get_status(), [ 'auto-draft', 'draft', 'publish' ], true ) ) ) ) {
+		if ( ! current_user_can( 'delete_others_posts' ) && ! hivepress()->attachment->is_editable_parent( $parent, $attachment->get_parent_field() ) ) {
 			return hp\rest_error( 403 );
 		}
 

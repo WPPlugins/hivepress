@@ -48,12 +48,13 @@ final class Editor extends Component {
 
 		// Initialize template editor.
 		add_action( 'rest_api_init', [ $this, 'init_template_editor' ] );
+		add_action( 'admin_init', [ $this, 'init_template_editor' ] );
 
 		// Register block categories.
 		add_filter( 'block_categories_all', [ $this, 'register_block_categories' ] );
 
 		// Register default blocks.
-		add_action( 'init', [ $this, 'register_default_blocks' ] );
+		add_action( 'init', [ $this, 'register_default_blocks' ], 200 );
 
 		if ( is_admin() ) {
 
@@ -131,6 +132,14 @@ final class Editor extends Component {
 					$field_args = $field->get_args();
 
 					if ( isset( $field_args['options'] ) ) {
+
+						// @todo replace temporary fix.
+						if ( isset( $field_args['source'] ) && ! is_array( $field_args['options'] ) ) {
+							unset( $field_args['source'] );
+
+							$field_args = hivepress()->form->set_field_arguments( $field_args );
+						}
+
 						if ( is_array( hp\get_first_array_value( $field_args['options'] ) ) ) {
 							$field_args['options'] = wp_list_pluck( $field_args['options'], 'label' );
 						}
@@ -192,13 +201,18 @@ final class Editor extends Component {
 	public function init_template_editor() {
 		global $pagenow;
 
+		// Check template.
+		if ( is_array( $this->template ) ) {
+			return;
+		}
+
 		// Get template ID.
 		$template_id = null;
 
-		if ( is_admin() && 'post.php' === $pagenow && isset( $_GET['post'] ) ) {
-			$template_id = absint( $_GET['post'] );
-		} elseif ( $this->is_block_preview() && isset( $_GET['post_id'] ) ) {
-			$template_id = absint( $_GET['post_id'] );
+		if ( is_admin() && 'post.php' === $pagenow && isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the edited template ID, nothing is saved.
+			$template_id = absint( $_GET['post'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the edited template ID, nothing is saved.
+		} elseif ( $this->is_block_preview() && isset( $_GET['post_id'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the edited template ID, nothing is saved.
+			$template_id = absint( $_GET['post_id'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the edited template ID, nothing is saved.
 		}
 
 		// Register template blocks.
@@ -322,6 +336,13 @@ final class Editor extends Component {
 	 * Registers default blocks.
 	 */
 	public function register_default_blocks() {
+		global $pagenow;
+
+		// Check request.
+		if ( isset( $_GET['doing_wp_cron'] ) || ( is_admin() && ! in_array( $pagenow, [ 'post.php', 'post-new.php' ] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only detects the cron request, nothing is saved.
+			return;
+		}
+
 		foreach ( hivepress()->get_classes( 'blocks' ) as $block_type => $block_class ) {
 			if ( $block_class::get_meta( 'label' ) ) {
 
@@ -363,6 +384,10 @@ final class Editor extends Component {
 			$block_args = (array) hp\get_first_array_value( $args );
 
 			if ( isset( $this->blocks[ $block_type ] ) ) {
+
+				// Filter block arguments.
+				$block_args = array_intersect_key( $block_args, $this->blocks[ $block_type ]['attributes'] );
+
 				if ( is_array( $this->template ) ) {
 
 					// Render placeholder.
@@ -378,7 +403,7 @@ final class Editor extends Component {
 						}
 
 						// Set block arguments.
-						$block_args = array_merge( $this->template[ $block_type ], $block_args );
+						$block_args = array_merge( $this->template[ $block_type ], $block_args, [ 'name' => $block_type ] );
 						$block_type = hp\get_array_value( $this->template[ $block_type ], 'type' );
 					}
 				}
@@ -422,6 +447,12 @@ final class Editor extends Component {
 	 * Enqueues editor styles.
 	 */
 	public function enqueue_editor_styles() {
+
+		// @todo remove when fixed in the theme framework.
+		if ( ! defined( 'REQUESTS_SILENCE_PSR0_DEPRECATIONS' ) ) {
+			define( 'REQUESTS_SILENCE_PSR0_DEPRECATIONS', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Constant defined by the Requests library in WordPress core, silences its deprecation notices.
+		}
+
 		foreach ( hivepress()->get_config( 'styles' ) as $style ) {
 			if ( in_array( 'editor', (array) hp\get_array_value( $style, 'scope' ), true ) ) {
 				add_editor_style( $style['src'] );

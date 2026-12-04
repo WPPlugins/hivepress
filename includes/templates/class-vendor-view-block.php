@@ -18,6 +18,22 @@ defined( 'ABSPATH' ) || exit;
 class Vendor_View_Block extends Template {
 
 	/**
+	 * Class initializer.
+	 *
+	 * @param array $meta Class meta values.
+	 */
+	public static function init( $meta = [] ) {
+		$meta = hp\merge_arrays(
+			[
+				'model' => 'vendor',
+			],
+			$meta
+		);
+
+		parent::init( $meta );
+	}
+
+	/**
 	 * Class constructor.
 	 *
 	 * @param array $args Template arguments.
@@ -111,6 +127,13 @@ class Vendor_View_Block extends Template {
 										'area'    => 'view_block_secondary',
 										'columns' => 2,
 										'_order'  => 30,
+									],
+
+									'vendor_attributes_ternary' => [
+										'type'   => 'attributes',
+										'model'  => 'vendor',
+										'area'   => 'view_block_ternary',
+										'_order' => 40,
 									],
 								],
 							],

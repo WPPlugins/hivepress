@@ -25,6 +25,13 @@ class Form extends Block {
 	protected $form;
 
 	/**
+	 * Success message.
+	 *
+	 * @var string
+	 */
+	protected $message;
+
+	/**
 	 * Redirect URL.
 	 *
 	 * @var mixed
@@ -77,6 +84,11 @@ class Form extends Block {
 			$form_args['model'] = $this->get_context( $model );
 		}
 
+		// Set message.
+		if ( is_string( $this->message ) ) {
+			$form_args['message'] = $this->message;
+		}
+
 		// Set redirect.
 		if ( $this->redirect ) {
 			$form_args['redirect'] = $this->redirect;
@@ -116,9 +128,9 @@ class Form extends Block {
 			$form->set_values( $this->values, true );
 
 			if ( $form->get_method() === 'POST' ) {
-				$form->set_values( $_POST, true );
+				$form->set_values( $_POST, true ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only pre-fills the rendered form with the submitted values, sanitized by the form fields; nothing is saved.
 			} elseif ( $form->get_method() === 'GET' ) {
-				$form->set_values( $_GET, true );
+				$form->set_values( $_GET, true ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Pre-fills GET forms such as search and sorting with the query values, nothing is saved.
 			}
 
 			// Render form.

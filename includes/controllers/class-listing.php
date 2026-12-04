@@ -64,10 +64,11 @@ final class Listing extends Controller {
 					 * )
 					 */
 					'listing_update_action'        => [
-						'base'   => 'listing_resource',
-						'method' => 'POST',
-						'action' => [ $this, 'update_listing' ],
-						'rest'   => true,
+						'base'     => 'listing_resource',
+						'method'   => 'POST',
+						'action'   => [ $this, 'update_listing' ],
+						'throttle' => 20,
+						'rest'     => true,
 					],
 
 					/**
@@ -81,11 +82,12 @@ final class Listing extends Controller {
 					 * )
 					 */
 					'listing_hide_action'          => [
-						'base'   => 'listing_resource',
-						'path'   => '/hide',
-						'method' => 'POST',
-						'action' => [ $this, 'hide_listing' ],
-						'rest'   => true,
+						'base'     => 'listing_resource',
+						'path'     => '/hide',
+						'method'   => 'POST',
+						'action'   => [ $this, 'hide_listing' ],
+						'throttle' => 10,
+						'rest'     => true,
 					],
 
 					/**
@@ -104,11 +106,12 @@ final class Listing extends Controller {
 					 * )
 					 */
 					'listing_report_action'        => [
-						'base'   => 'listing_resource',
-						'path'   => '/report',
-						'method' => 'POST',
-						'action' => [ $this, 'report_listing' ],
-						'rest'   => true,
+						'base'     => 'listing_resource',
+						'path'     => '/report',
+						'method'   => 'POST',
+						'action'   => [ $this, 'report_listing' ],
+						'throttle' => 10,
+						'rest'     => true,
 					],
 
 					/**
@@ -121,10 +124,11 @@ final class Listing extends Controller {
 					 * )
 					 */
 					'listing_delete_action'        => [
-						'base'   => 'listing_resource',
-						'method' => 'DELETE',
-						'action' => [ $this, 'delete_listing' ],
-						'rest'   => true,
+						'base'     => 'listing_resource',
+						'method'   => 'DELETE',
+						'action'   => [ $this, 'delete_listing' ],
+						'throttle' => 10,
+						'rest'     => true,
 					],
 
 					'listings_view_page'           => [
@@ -172,7 +176,13 @@ final class Listing extends Controller {
 
 					'listing_submit_page'          => [
 						'path'     => '/submit-listing',
-						'redirect' => [ $this, 'redirect_listing_submit_page' ],
+
+						'redirect' => [
+							[
+								'callback' => [ $this, 'redirect_listing_submit_page' ],
+								'_order'   => 5,
+							],
+						],
 					],
 
 					// @deprecated since version 1.3.0.
@@ -200,8 +210,14 @@ final class Listing extends Controller {
 						'title'    => hivepress()->translator->get_string( 'add_details_imperative' ),
 						'base'     => 'listing_submit_page',
 						'path'     => '/details',
-						'redirect' => [ $this, 'redirect_listing_submit_details_page' ],
 						'action'   => [ $this, 'render_listing_submit_details_page' ],
+
+						'redirect' => [
+							[
+								'callback' => [ $this, 'redirect_listing_submit_details_page' ],
+								'_order'   => 5,
+							],
+						],
 					],
 
 					'listing_submit_complete_page' => [
@@ -215,7 +231,18 @@ final class Listing extends Controller {
 					'listing_renew_page'           => [
 						'base'     => 'listing_edit_page',
 						'path'     => '/renew',
-						'redirect' => [ $this, 'redirect_listing_renew_page' ],
+
+						'redirect' => [
+							[
+								'callback' => [ $this, 'pre_redirect_listing_renew_page' ],
+								'_order'   => 5,
+							],
+
+							[
+								'callback' => [ $this, 'post_redirect_listing_renew_page' ],
+								'_order'   => 100,
+							],
+						],
 					],
 
 					'listing_renew_complete_page'  => [
@@ -345,9 +372,15 @@ final class Listing extends Controller {
 		$listing->fill( $form->get_values() );
 
 		if ( $attributes ) {
+			if ( $listing->get_status() === 'draft' && $listing->get_expired_time() && $listing->get_expired_time() < time() ) {
 
-			// Set status.
-			$listing->set_status( 'pending' );
+				// Defer status.
+				$listing->set_moderated( true );
+			} else {
+
+				// Set status.
+				$listing->set_status( 'pending' );
+			}
 
 			// Send email.
 			( new Emails\Listing_Update(
@@ -549,7 +582,7 @@ final class Listing extends Controller {
 
 		// Get category.
 		$category    = null;
-		$category_id = is_tax() ? get_queried_object_id() : absint( hp\get_array_value( $_GET, '_category' ) );
+		$category_id = is_tax() ? get_queried_object_id() : absint( hp\get_array_value( $_GET, '_category' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads the category ID for the redirect, nothing is saved.
 
 		if ( $category_id ) {
 			$category = Models\Listing_Category::query()->get_by_id( $category_id );
@@ -659,6 +692,9 @@ final class Listing extends Controller {
 
 		// Get listing.
 		$listing = Models\Listing::query()->get_by_id( get_post() );
+
+		// @todo replace temporary fix.
+		$listing->get_images__id();
 
 		// Get vendor.
 		$vendor = $listing->get_vendor();
@@ -820,28 +856,10 @@ final class Listing extends Controller {
 		}
 
 		// Get listing.
-		$listing = Models\Listing::query()->filter(
-			[
-				'status'  => 'auto-draft',
-				'drafted' => true,
-				'user'    => get_current_user_id(),
-			]
-		)->get_first();
+		$listing = hivepress()->model->get_draft( 'listing' );
 
-		if ( empty( $listing ) ) {
-
-			// Add listing.
-			$listing = ( new Models\Listing() )->fill(
-				[
-					'status'  => 'auto-draft',
-					'drafted' => true,
-					'user'    => get_current_user_id(),
-				]
-			);
-
-			if ( ! $listing->save( [ 'status', 'drafted', 'user' ] ) ) {
-				return home_url();
-			}
+		if ( ! $listing ) {
+			return home_url();
 		}
 
 		// Set request context.
@@ -894,10 +912,6 @@ final class Listing extends Controller {
 			) ) {
 				return home_url();
 			}
-
-			if ( get_option( 'hp_listing_enable_moderation' ) && ! $vendor->validate() ) {
-				$vendor->set_status( 'draft' )->save_status();
-			}
 		}
 
 		// Set request context.
@@ -932,9 +946,15 @@ final class Listing extends Controller {
 	/**
 	 * Redirects listing submit category page.
 	 *
+	 * @deprecated since version 1.6.4.
 	 * @return mixed
 	 */
 	public function redirect_listing_submit_category_page() {
+
+		// Redirect page.
+		if ( ! has_filter( 'hivepress/v1/templates/listing_submit_category_page' ) && ! has_filter( 'hivepress/v1/templates/listing_submit_category_page/blocks' ) ) {
+			return true;
+		}
 
 		// Check categories.
 		if ( ! Models\Listing_Category::query()->get_first_id() ) {
@@ -976,6 +996,7 @@ final class Listing extends Controller {
 	/**
 	 * Renders listing submit category page.
 	 *
+	 * @deprecated since version 1.6.4.
 	 * @return string
 	 */
 	public function render_listing_submit_category_page() {
@@ -1002,6 +1023,14 @@ final class Listing extends Controller {
 
 		// @todo replace temporary fix.
 		$listing->get_images__id();
+
+		// Check redirect.
+		// @todo remove temporary fix.
+		if ( isset( $_GET['redirect'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only resets the category of the current user's draft listing being submitted.
+			wp_set_post_terms( $listing->get_id(), [], 'hp_listing_category' );
+
+			return hivepress()->router->get_url( 'listing_submit_details_page' );
+		}
 
 		// Check listing.
 		if ( $listing->validate() ) {
@@ -1049,6 +1078,14 @@ final class Listing extends Controller {
 			]
 		)->save( [ 'status', 'drafted' ] );
 
+		// Get vendor.
+		$vendor = hivepress()->request->get_context( 'vendor' );
+
+		// Update vendor.
+		if ( 'pending' === $status && $vendor->get_status() === 'auto-draft' ) {
+			$vendor->set_status( 'draft' )->save_status();
+		}
+
 		// Send email.
 		( new Emails\Listing_Submit(
 			[
@@ -1092,7 +1129,7 @@ final class Listing extends Controller {
 	 *
 	 * @return mixed
 	 */
-	public function redirect_listing_renew_page() {
+	public function pre_redirect_listing_renew_page() {
 
 		// Check authentication.
 		if ( ! is_user_logged_in() ) {
@@ -1103,12 +1140,19 @@ final class Listing extends Controller {
 		$listing = Models\Listing::query()->get_by_id( hivepress()->request->get_param( 'listing_id' ) );
 
 		if ( empty( $listing ) || get_current_user_id() !== $listing->get_user__id() || $listing->get_status() !== 'draft' || ! $listing->get_expired_time() || $listing->get_expired_time() > time() ) {
-			return home_url();
+			return hivepress()->router->get_url( 'listings_edit_page' );
 		}
 
 		// Set request context.
 		hivepress()->request->set_context( 'listing', $listing );
+	}
 
+	/**
+	 * Redirects listing renew page.
+	 *
+	 * @return mixed
+	 */
+	public function post_redirect_listing_renew_page() {
 		return true;
 	}
 
@@ -1128,10 +1172,11 @@ final class Listing extends Controller {
 		// Update listing.
 		$listing->fill(
 			[
-				'status'           => 'publish',
+				'status'           => $listing->is_moderated() ? 'pending' : 'publish',
 				'created_date'     => $date,
 				'created_date_gmt' => get_gmt_from_date( $date ),
 				'expired_time'     => null,
+				'moderated'        => false,
 			]
 		)->save(
 			[
@@ -1139,6 +1184,7 @@ final class Listing extends Controller {
 				'created_date',
 				'created_date_gmt',
 				'expired_time',
+				'moderated',
 			]
 		);
 

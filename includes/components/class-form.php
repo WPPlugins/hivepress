@@ -41,6 +41,10 @@ final class Form extends Component {
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
 
+		// Print scripts.
+		add_action( 'admin_print_footer_scripts', [ $this, 'print_scripts' ] );
+		add_action( 'wp_print_footer_scripts', [ $this, 'print_scripts' ] );
+
 		parent::__construct( $args );
 	}
 
@@ -146,11 +150,12 @@ final class Form extends Component {
 		// Set default arguments.
 		$args = array_merge(
 			[
-				'post_type'      => 'post',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'orderby'        => 'title',
-				'order'          => 'ASC',
+				'post_type'        => 'post',
+				'post_status'      => 'publish',
+				'posts_per_page'   => -1,
+				'orderby'          => 'title',
+				'order'            => 'ASC',
+				'suppress_filters' => ! hivepress()->translator->is_multilingual(),
 			],
 			$args
 		);
@@ -165,13 +170,16 @@ final class Form extends Component {
 
 		if ( post_type_exists( $args['post_type'] ) ) {
 
+			// Check post type.
+			$is_default = strpos( $args['post_type'], 'hp_' ) === 0;
+
 			// Get cache group.
 			$cache_group = hivepress()->model->get_cache_group( 'post', $args['post_type'] );
 
 			// Get cached options.
 			$options = null;
 
-			if ( strpos( $args['post_type'], 'hp_' ) === 0 ) {
+			if ( $is_default ) {
 				$options = hivepress()->cache->get_cache( array_merge( $args, [ 'fields' => 'titles' ] ), $cache_group );
 			}
 
@@ -179,7 +187,7 @@ final class Form extends Component {
 				$options = wp_list_pluck( get_posts( $args ), 'post_title', 'ID' );
 
 				// Cache options.
-				if ( strpos( $args['post_type'], 'hp_' ) === 0 && count( $options ) <= 1000 ) {
+				if ( $is_default && count( $options ) <= 1000 ) {
 					hivepress()->cache->set_cache( array_merge( $args, [ 'fields' => 'titles' ] ), $cache_group, $options );
 				}
 			}
@@ -216,13 +224,16 @@ final class Form extends Component {
 
 		if ( taxonomy_exists( $args['taxonomy'] ) ) {
 
+			// Check taxonomy.
+			$is_default = strpos( $args['taxonomy'], 'hp_' ) === 0;
+
 			// Get cache group.
 			$cache_group = hivepress()->model->get_cache_group( 'term', $args['taxonomy'] );
 
 			// Get cached options.
 			$options = null;
 
-			if ( strpos( $args['taxonomy'], 'hp_' ) === 0 ) {
+			if ( $is_default ) {
 				$options = hivepress()->cache->get_cache( $args, $cache_group );
 			}
 
@@ -230,7 +241,7 @@ final class Form extends Component {
 				$options = [];
 
 				// Set custom order.
-				if ( strpos( $args['taxonomy'], 'hp_' ) === 0 && ! isset( $args['orderby'] ) && get_terms(
+				if ( $is_default && ! isset( $args['orderby'] ) && get_terms(
 					array_merge(
 						$args,
 						[
@@ -284,12 +295,21 @@ final class Form extends Component {
 				foreach ( $terms as $term ) {
 					$options[ $term->term_id ] = [
 						'label'  => $term->name,
+						'slug'   => $term->slug,
 						'parent' => $term->parent ? $term->parent : null,
 					];
+
+					if ( $is_default ) {
+
+						// Set icon.
+						$icon = get_term_meta( $term->term_id, 'hp_icon', true );
+
+						$options[ $term->term_id ]['icon'] = $icon ? $icon : null;
+					}
 				}
 
 				// Cache options.
-				if ( strpos( $args['taxonomy'], 'hp_' ) === 0 && count( $options ) <= 1000 ) {
+				if ( $is_default && count( $options ) <= 1000 ) {
 					hivepress()->cache->set_cache( $args, $cache_group, $options );
 				}
 			}
@@ -380,19 +400,27 @@ final class Form extends Component {
 	 * @return array
 	 */
 	protected function get_days( $args, $value ) {
+		$days = [
+			0 => 'sunday',
+			1 => 'monday',
+			2 => 'tuesday',
+			3 => 'wednesday',
+			4 => 'thursday',
+			5 => 'friday',
+			6 => 'saturday',
+		];
+
+		$start = absint( get_option( 'start_of_week' ) );
+
+		if ( $start > 0 ) {
+			$days = array_slice( $days, $start, null, true ) + array_slice( $days, 0, $start, true );
+		}
+
 		return array_map(
-			function( $day ) {
+			function ( $day ) {
 				return date_i18n( 'D', strtotime( $day ) );
 			},
-			[
-				1 => 'monday',
-				2 => 'tuesday',
-				3 => 'wednesday',
-				4 => 'thursday',
-				5 => 'friday',
-				6 => 'saturday',
-				0 => 'sunday',
-			]
+			$days
 		);
 	}
 
@@ -415,7 +443,7 @@ final class Form extends Component {
 			$labels = [];
 
 			foreach ( explode( '/', str_replace( '_', ' ', $name ) ) as $label ) {
-				$labels[] = translate( $label, 'continents-cities' );
+				$labels[] = translate( $label, 'continents-cities' ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.TextDomainMismatch, WordPress.WP.I18n.LowLevelTranslationFunction -- Uses WordPress core city name translations, same as wp_timezone_choice().
 			}
 
 			if ( count( $labels ) > 1 ) {
@@ -515,7 +543,7 @@ final class Form extends Component {
 						'https://www.google.com/recaptcha/api/siteverify?' . http_build_query(
 							[
 								'secret'   => get_option( 'hp_recaptcha_secret_key' ),
-								'response' => sanitize_text_field( hp\get_array_value( $_POST, 'g-recaptcha-response' ) ),
+								'response' => sanitize_text_field( hp\get_array_value( $_POST, 'g-recaptcha-response' ) ), // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only reads the reCAPTCHA response to verify it with Google; the reCAPTCHA check itself protects the form.
 							]
 						)
 					)
@@ -541,7 +569,7 @@ final class Form extends Component {
 		$language = hivepress()->translator->get_language();
 
 		// Enqueue Flatpickr.
-		$filepath = '/assets/js/flatpickr/l10n/' . $language . '.js';
+		$filepath = '/assets/vendor/flatpickr/dist/l10n/' . ( 'el' === $language ? 'gr' : $language ) . '.js';
 
 		if ( file_exists( hivepress()->get_path() . $filepath ) ) {
 			wp_enqueue_script(
@@ -556,7 +584,7 @@ final class Form extends Component {
 		if ( ! is_admin() ) {
 
 			// Enqueue Select2.
-			$filepath = '/assets/js/select2/i18n/' . $language . '.js';
+			$filepath = '/assets/vendor/select2/dist/js/i18n/' . $language . '.js';
 
 			if ( file_exists( hivepress()->get_path() . $filepath ) ) {
 				wp_enqueue_script(
@@ -574,13 +602,40 @@ final class Form extends Component {
 					'recaptcha',
 					'https://www.google.com/recaptcha/api.js',
 					[],
-					null,
+					null, // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion -- External Google API, versioned by Google.
 					false
 				);
 
 				wp_script_add_data( 'recaptcha', 'async', true );
 				wp_script_add_data( 'recaptcha', 'defer', true );
 			}
+		}
+	}
+
+	/**
+	 * Prints scripts.
+	 */
+	public function print_scripts() {
+
+		// Get language.
+		$language = hivepress()->translator->get_language();
+
+		if ( ! $language ) {
+			return;
+		}
+
+		// Enqueue intlTelInput.
+		$filepath = '/assets/vendor/intl-tel-input/build/js/i18n/' . $language . '/index.js';
+
+		if ( file_exists( hivepress()->get_path() . $filepath ) ) {
+			wp_print_inline_script_tag(
+				'import language from "' . esc_url( hivepress()->get_url() . $filepath ) . '";
+
+				window.intlTelInputi18n = language;',
+				[
+					'type' => 'module',
+				]
+			);
 		}
 	}
 }

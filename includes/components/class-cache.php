@@ -24,34 +24,38 @@ final class Cache extends Component {
 	 */
 	public function __construct( $args = [] ) {
 
+		// Schedule cache cleanup.
+		add_action( 'hivepress/v1/activate', [ $this, 'schedule_cleanup' ] );
+		add_action( 'hivepress/v1/update', [ $this, 'schedule_cleanup' ] );
+
 		// Clear transient cache.
 		add_action( 'import_end', [ $this, 'clear_transient_cache' ] );
 
 		// Clear meta cache.
-		add_action( 'hivepress/v1/events/hourly', [ $this, 'clear_meta_cache' ] );
+		add_action( 'hivepress/v1/components/cache/clear', [ $this, 'clear_meta_cache' ] );
 
 		// Clear user cache.
-		add_action( 'hivepress/v1/models/user/create', [ $this, 'clear_user_cache' ] );
-		add_action( 'hivepress/v1/models/user/update', [ $this, 'clear_user_cache' ] );
-		add_action( 'hivepress/v1/models/user/delete', [ $this, 'clear_user_cache' ] );
+		add_action( 'hivepress/v1/models/user/create', [ $this, 'clear_user_cache' ], 1000 );
+		add_action( 'hivepress/v1/models/user/update', [ $this, 'clear_user_cache' ], 1000 );
+		add_action( 'hivepress/v1/models/user/delete', [ $this, 'clear_user_cache' ], 1000 );
 
 		// Clear post cache.
-		add_action( 'hivepress/v1/models/post/create', [ $this, 'clear_post_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/post/update', [ $this, 'clear_post_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/post/delete', [ $this, 'clear_post_cache' ], 10, 2 );
+		add_action( 'hivepress/v1/models/post/create', [ $this, 'clear_post_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/post/update', [ $this, 'clear_post_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/post/delete', [ $this, 'clear_post_cache' ], 1000, 2 );
 
 		// Clear post term cache.
-		add_action( 'hivepress/v1/models/post/update_terms', [ $this, 'clear_post_term_cache' ], 10, 3 );
+		add_action( 'hivepress/v1/models/post/update_terms', [ $this, 'clear_post_term_cache' ], 1000, 3 );
 
 		// Clear term cache.
-		add_action( 'hivepress/v1/models/term/create', [ $this, 'clear_term_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/term/update', [ $this, 'clear_term_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/term/delete', [ $this, 'clear_term_cache' ], 10, 2 );
+		add_action( 'hivepress/v1/models/term/create', [ $this, 'clear_term_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/term/update', [ $this, 'clear_term_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/term/delete', [ $this, 'clear_term_cache' ], 1000, 2 );
 
 		// Clear comment cache.
-		add_action( 'hivepress/v1/models/comment/create', [ $this, 'clear_comment_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/comment/update', [ $this, 'clear_comment_cache' ], 10, 2 );
-		add_action( 'hivepress/v1/models/comment/delete', [ $this, 'clear_comment_cache' ], 10, 2 );
+		add_action( 'hivepress/v1/models/comment/create', [ $this, 'clear_comment_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/comment/update', [ $this, 'clear_comment_cache' ], 1000, 2 );
+		add_action( 'hivepress/v1/models/comment/delete', [ $this, 'clear_comment_cache' ], 1000, 2 );
 
 		parent::__construct( $args );
 	}
@@ -350,6 +354,12 @@ final class Cache extends Component {
 			$version = $this->update_cache_version( $group );
 		}
 
+		if ( hivepress()->translator->is_multilingual() ) {
+
+			// Add language.
+			$version .= hivepress()->translator->get_language();
+		}
+
 		return $version;
 	}
 
@@ -366,6 +376,12 @@ final class Cache extends Component {
 
 		if ( is_null( $version ) ) {
 			$version = $this->update_meta_cache_version( $type, $id, $group );
+		}
+
+		if ( hivepress()->translator->is_multilingual() ) {
+
+			// Add language.
+			$version .= hivepress()->translator->get_language();
 		}
 
 		return $version;
@@ -444,14 +460,32 @@ final class Cache extends Component {
 	}
 
 	/**
+	 * Schedules cache cleanup.
+	 */
+	public function schedule_cleanup() {
+
+		// Check status.
+		if ( ! $this->is_enabled() ) {
+			return;
+		}
+
+		// Schedule action.
+		hivepress()->scheduler->add_action( 'hivepress/v1/components/cache/clear', [], null, HOUR_IN_SECONDS );
+	}
+
+	/**
 	 * Clears transient cache.
 	 */
 	public function clear_transient_cache() {
 		global $wpdb;
 
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bulk deletion of HivePress transients by prefix, there is no API for this.
+
 		// Delete transients.
 		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_hp\_%';" );
 		$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient\_timeout\_hp\_%';" );
+
+		// phpcs:enable
 	}
 
 	/**
@@ -479,14 +513,19 @@ final class Cache extends Component {
 				$table  = $wpdb->prefix . $type . 'meta';
 				$column = $type . '_id';
 
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Table and column names are built from a fixed list of meta types; finds expired meta transients, there is no API for this.
 				$meta_values = $wpdb->get_results(
 					$wpdb->prepare(
-						"SELECT {$column}, meta_key FROM {$table} WHERE meta_key LIKE %s AND CAST(meta_value AS SIGNED) <= %d;",
+						"SELECT {$column}, meta_key FROM {$table} 
+						WHERE meta_key LIKE %s AND CAST(meta_value AS SIGNED) <= %d 
+						ORDER BY RAND() 
+						LIMIT 1000;",
 						'\_transient\_timeout\_%',
 						time()
 					),
 					ARRAY_A
 				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 				// Delete values.
 				if ( $meta_values ) {

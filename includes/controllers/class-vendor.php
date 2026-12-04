@@ -55,10 +55,11 @@ final class Vendor extends Controller {
 					],
 
 					'vendor_view_page'              => [
-						'match'  => [ $this, 'is_vendor_view_page' ],
-						'url'    => [ $this, 'get_vendor_view_url' ],
-						'title'  => [ $this, 'get_vendor_view_title' ],
-						'action' => [ $this, 'render_vendor_view_page' ],
+						'match'    => [ $this, 'is_vendor_view_page' ],
+						'url'      => [ $this, 'get_vendor_view_url' ],
+						'title'    => [ $this, 'get_vendor_view_title' ],
+						'redirect' => [],
+						'action'   => [ $this, 'render_vendor_view_page' ],
 					],
 
 					'vendor_register_page'          => [
@@ -156,7 +157,7 @@ final class Vendor extends Controller {
 		// Get page ID.
 		$page_id = absint( get_option( 'hp_page_vendors' ) );
 
-		return ( $page_id && is_page( $page_id ) ) || is_post_type_archive( 'hp_vendor' ) || is_tax( 'hp_vendor_category' );
+		return ( $page_id && is_page( $page_id ) ) || is_post_type_archive( 'hp_vendor' ) || ( is_tax() && strpos( get_queried_object()->taxonomy, 'hp_vendor_' ) === 0 );
 	}
 
 	/**

@@ -25,9 +25,10 @@ class Email extends Text {
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
 			[
-				'label'      => esc_html__( 'Email', 'hivepress' ),
-				'filterable' => false,
-				'sortable'   => false,
+				'label'       => esc_html__( 'Email', 'hivepress' ),
+				'filterable'  => false,
+				'sortable'    => false,
+				'prefillable' => false,
 
 				'settings'   => [
 					'min_length' => null,
@@ -64,7 +65,7 @@ class Email extends Text {
 	 */
 	protected function set_display_template( $display_template ) {
 		if ( strpos( $display_template, '<a ' ) === false && ! hp\has_shortcode( $display_template ) ) {
-			$display_template = str_replace( '%value%', '<a href="mailto:%value%">%value%</a>', $display_template );
+			$display_template = preg_replace( '/%value%(?![^<]*>)/', '<a href="mailto:%value%">%value%</a>', $display_template );
 		}
 
 		$this->display_template = $display_template;
@@ -84,8 +85,7 @@ class Email extends Text {
 	 */
 	public function validate() {
 		if ( parent::validate() && ! is_null( $this->value ) && ! is_email( $this->value ) ) {
-			/* translators: %s: field label. */
-			$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
+			$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->get_label( true ) ) );
 		}
 
 		return empty( $this->errors );

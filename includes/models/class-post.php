@@ -40,7 +40,7 @@ abstract class Post extends Model {
 	 * @param int $id Object ID.
 	 * @return mixed
 	 */
-	final public function get( $id ) {
+	public function get( $id ) {
 
 		// Get post.
 		$post = null;
@@ -107,7 +107,7 @@ abstract class Post extends Model {
 	 * @param array $names Field names.
 	 * @return bool
 	 */
-	final public function save( $names = [] ) {
+	public function save( $names = [] ) {
 
 		// Validate fields.
 		if ( ! $this->validate( $names ) ) {
@@ -147,8 +147,10 @@ abstract class Post extends Model {
 			}
 		}
 
-		if ( array_key_exists( 'post_content', $post ) && is_null( $post['post_content'] ) ) {
-			$post['post_content'] = '';
+		foreach ( [ 'post_title', 'post_excerpt', 'post_content' ] as $field_name ) {
+			if ( array_key_exists( $field_name, $post ) && is_null( $post[ $field_name ] ) ) {
+				$post[ $field_name ] = '';
+			}
 		}
 
 		// Create post.
@@ -185,8 +187,8 @@ abstract class Post extends Model {
 			if ( empty( $post ) ) {
 
 				// Fire actions.
-				do_action( 'hivepress/v1/models/post/update', $this->id, static::_get_meta( 'alias' ) );
 				do_action( 'hivepress/v1/models/' . static::_get_meta( 'name' ) . '/update', $this->id, $this );
+				do_action( 'hivepress/v1/models/post/update', $this->id, static::_get_meta( 'alias' ) );
 			} else {
 				return (bool) wp_update_post( array_merge( $post, [ 'ID' => $this->id ] ) );
 			}
@@ -201,7 +203,7 @@ abstract class Post extends Model {
 	 * @param int $id Object ID.
 	 * @return bool
 	 */
-	final public function delete( $id = null ) {
+	public function delete( $id = null ) {
 		if ( is_null( $id ) ) {
 			$id = $this->id;
 		}

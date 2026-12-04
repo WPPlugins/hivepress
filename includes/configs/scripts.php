@@ -11,72 +11,82 @@ use HivePress\Helpers as hp;
 defined( 'ABSPATH' ) || exit;
 
 return [
-	'jquery_ui_touch_punch' => [
+	'jquery_ui_touch_punch'  => [
 		'handle' => 'jquery-ui-touch-punch',
-		'src'    => hivepress()->get_url() . '/assets/js/jquery.ui.touch-punch.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/jquery-ui-touch-punch/jquery.ui.touch-punch.min.js',
 		'deps'   => [ 'jquery-ui-mouse' ],
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'iframe_transport'      => [
-		'handle' => 'iframe-transport',
-		'src'    => hivepress()->get_url() . '/assets/js/fileupload/jquery.iframe-transport.min.js',
-		'scope'  => [ 'frontend', 'backend' ],
-	],
-
-	'fileupload'            => [
+	'fileupload'             => [
 		'handle' => 'fileupload',
-		'src'    => hivepress()->get_url() . '/assets/js/fileupload/jquery.fileupload.min.js',
-		'deps'   => [ 'jquery-ui-widget', 'iframe-transport' ],
+		'src'    => hivepress()->get_url() . '/assets/vendor/blueimp-file-upload/js/jquery.fileupload.js',
+		'deps'   => [ 'jquery-ui-widget' ],
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'fancybox'              => [
+	'fancybox'               => [
 		'handle' => 'fancybox',
-		'src'    => hivepress()->get_url() . '/assets/js/jquery.fancybox.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/@fancyapps/fancybox/dist/jquery.fancybox.min.js',
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'slick'                 => [
+	'slick'                  => [
 		'handle' => 'slick',
-		'src'    => hivepress()->get_url() . '/assets/js/slick.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/slick-carousel/slick/slick.min.js',
 	],
 
-	'sticky_sidebar'        => [
+	'sticky_sidebar'         => [
 		'handle' => 'sticky-sidebar',
-		'src'    => hivepress()->get_url() . '/assets/js/jquery.sticky-sidebar.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/sticky-sidebar/dist/jquery.sticky-sidebar.min.js',
 	],
 
-	'php_date_formatter'    => [
+	'php_date_formatter'     => [
 		'handle' => 'php-date-formatter',
-		'src'    => hivepress()->get_url() . '/assets/js/php-date-formatter.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/php-date-formatter/js/php-date-formatter.min.js',
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'flatpickr'             => [
+	'flatpickr'              => [
 		'handle' => 'flatpickr',
-		'src'    => hivepress()->get_url() . '/assets/js/flatpickr/flatpickr.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/flatpickr/dist/flatpickr.min.js',
 		'deps'   => [ 'php-date-formatter' ],
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'select2'               => [
+	'select2'                => [
 		'handle' => 'select2-full',
-		'src'    => hivepress()->get_url() . '/assets/js/select2/select2.full.min.js',
+		'src'    => hivepress()->get_url() . '/assets/vendor/select2/dist/js/select2.full.min.js',
 		'scope'  => [ 'frontend', 'backend' ],
 	],
 
-	'chartjs'               => [
+	'intl_tel_input'         => [
+		'handle' => 'intl-tel-input',
+		'src'    => hivepress()->get_url() . '/assets/vendor/intl-tel-input/build/js/intlTelInput.min.js',
+		'scope'  => [ 'frontend', 'backend' ],
+
+		'data'   => [
+			'utilsURL' => hivepress()->get_url() . '/assets/vendor/intl-tel-input/build/js/utils.js',
+		],
+	],
+
+	'chartjs'                => [
 		'handle' => 'chartjs',
-		'src'    => hivepress()->get_url() . '/assets/js/chart.min.js',
-		'deps'   => [ 'moment' ],
+		'src'    => hivepress()->get_url() . '/assets/vendor/chart.js/dist/chart.min.js',
 		'scope'  => [ 'backend' ],
 	],
 
-	'core'                  => [
+	'chartjs_adapter_moment' => [
+		'handle' => 'chartjs-adapter-moment',
+		'src'    => hivepress()->get_url() . '/assets/vendor/chartjs-adapter-moment/dist/chartjs-adapter-moment.min.js',
+		'deps'   => [ 'chartjs', 'moment' ],
+		'scope'  => [ 'frontend', 'backend' ],
+	],
+
+	'core'                   => [
 		'handle' => 'hivepress-core',
 		'src'    => hivepress()->get_url() . '/assets/js/common.min.js',
-		'deps'   => [ 'jquery', 'flatpickr', 'select2-full', 'jquery-ui-touch-punch', 'jquery-ui-sortable', 'fileupload', 'fancybox' ],
+		'deps'   => [ 'jquery', 'flatpickr', 'select2-full', 'jquery-ui-touch-punch', 'jquery-ui-sortable', 'fileupload', 'fancybox', 'intl-tel-input' ],
 		'scope'  => [ 'frontend', 'backend' ],
 
 		'data'   => [
@@ -86,13 +96,13 @@ return [
 		],
 	],
 
-	'core_frontend'         => [
+	'core_frontend'          => [
 		'handle' => 'hivepress-core-frontend',
 		'src'    => hivepress()->get_url() . '/assets/js/frontend.min.js',
 		'deps'   => [ 'hivepress-core', 'jquery-ui-slider', 'imagesloaded', 'slick', 'sticky-sidebar' ],
 	],
 
-	'core_backend'          => [
+	'core_backend'           => [
 		'handle' => 'hivepress-core-backend',
 		'src'    => hivepress()->get_url() . '/assets/js/backend.min.js',
 		'deps'   => [ 'hivepress-core' ],

@@ -1,10 +1,15 @@
 <?php
 /**
  * Plugin Name: HivePress
+ * Plugin URI: https://hivepress.io/
  * Description: Multipurpose directory, listing & classifieds plugin.
- * Version: 1.6.3
+ * Requires at least: 5.7
+ * Requires PHP: 7.4
+ * Version: 1.8.4
  * Author: HivePress
  * Author URI: https://hivepress.io/
+ * License: GPLv3
+ * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain: hivepress
  * Domain Path: /languages/
  *

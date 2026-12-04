@@ -64,6 +64,19 @@ return [
 						'_order'    => 50,
 					],
 
+					'listing_related_criteria'         => [
+						'label'       => hivepress()->translator->get_string( 'related_listing_criteria' ),
+						'description' => esc_html__( 'Select the criteria used to determine which related listings are shown on the listing page.', 'hivepress' ),
+						'type'        => 'select',
+						'multiple'    => true,
+						'default'     => [ 'category' ],
+						'_order'      => 55,
+
+						'options'     => [
+							'category' => hivepress()->translator->get_string( 'categories' ),
+						],
+					],
+
 					'listing_title_format'             => [
 						'label'       => hivepress()->translator->get_string( 'title' ),
 						'description' => hivepress()->translator->get_string( 'set_title_format_based_on_attributes' ) . ' ' . sprintf( hivepress()->translator->get_string( 'these_tokens_are_available' ), '%listing%, %vendor%' ),
@@ -72,11 +85,33 @@ return [
 						'_order'      => 60,
 					],
 
+					'listing_enable_image_preview'     => [
+						'label'       => hivepress()->translator->get_string( 'images' ),
+						'caption'     => esc_html__( 'Enable gallery preview', 'hivepress' ),
+						'description' => esc_html__( 'Check this option to allow browsing images in search results without opening the page.', 'hivepress' ),
+						'type'        => 'checkbox',
+						'_order'      => 70,
+					],
+
 					'listing_enable_image_zoom'        => [
-						'label'   => hivepress()->translator->get_string( 'images' ),
 						'caption' => esc_html__( 'Enable image zoom', 'hivepress' ),
 						'type'    => 'checkbox',
-						'_order'  => 70,
+						'_order'  => 80,
+					],
+
+					'listing_allow_video'              => [
+						'caption' => esc_html__( 'Allow uploading videos', 'hivepress' ),
+						'type'    => 'checkbox',
+						'_order'  => 90,
+					],
+
+					'listing_placeholder_image'        => [
+						'label'       => hivepress()->translator->get_string( 'placeholder_image' ),
+						'caption'     => hivepress()->translator->get_string( 'select_image' ),
+						'description' => hivepress()->translator->get_string( 'select_image_to_display_if_no_image' ),
+						'type'        => 'attachment_select',
+						'formats'     => [ 'jpg', 'jpeg', 'png' ],
+						'_order'      => 100,
 					],
 				],
 			],
@@ -178,7 +213,7 @@ return [
 				'_order' => 10,
 
 				'fields' => [
-					'vendor_enable_display' => [
+					'vendor_enable_display'    => [
 						'label'   => hivepress()->translator->get_string( 'display_noun' ),
 						'caption' => hivepress()->translator->get_string( 'display_vendors_on_frontend' ),
 						'type'    => 'checkbox',
@@ -186,7 +221,7 @@ return [
 						'_order'  => 10,
 					],
 
-					'page_vendors'          => [
+					'page_vendors'             => [
 						'label'       => hivepress()->translator->get_string( 'vendors_page' ),
 						'description' => hivepress()->translator->get_string( 'choose_page_that_displays_all_vendors' ),
 						'type'        => 'select',
@@ -196,7 +231,7 @@ return [
 						'_order'      => 20,
 					],
 
-					'vendors_per_page'      => [
+					'vendors_per_page'         => [
 						'label'     => hivepress()->translator->get_string( 'regular_vendors_per_page' ),
 						'type'      => 'number',
 						'default'   => 10,
@@ -206,8 +241,9 @@ return [
 						'_order'    => 30,
 					],
 
-					'vendor_display_name'   => [
+					'vendor_display_name'      => [
 						'label'       => esc_html_x( 'Display Name', 'noun', 'hivepress' ),
+						'description' => esc_html__( 'Choose a vendor attribute to display as the vendor name instead of the user name.', 'hivepress' ),
 						'placeholder' => esc_html__( 'User Name', 'hivepress' ),
 						'type'        => 'select',
 						'options'     => 'posts',
@@ -218,6 +254,15 @@ return [
 							'meta_key'   => 'hp_edit_field_type',
 							'meta_value' => 'text',
 						],
+					],
+
+					'vendor_placeholder_image' => [
+						'label'       => hivepress()->translator->get_string( 'placeholder_image' ),
+						'caption'     => hivepress()->translator->get_string( 'select_image' ),
+						'description' => hivepress()->translator->get_string( 'select_image_to_display_if_no_image' ),
+						'type'        => 'attachment_select',
+						'formats'     => [ 'jpg', 'jpeg', 'png' ],
+						'_order'      => 50,
 					],
 				],
 			],
@@ -235,7 +280,8 @@ return [
 						'_order'   => 10,
 
 						'options'  => [
-							'keyword' => hivepress()->translator->get_string( 'keywords' ),
+							'keyword'  => hivepress()->translator->get_string( 'keywords' ),
+							'category' => hivepress()->translator->get_string( 'categories' ),
 						],
 					],
 				],
@@ -247,10 +293,11 @@ return [
 
 				'fields' => [
 					'vendor_enable_registration' => [
-						'label'   => esc_html__( 'Registration', 'hivepress' ),
-						'caption' => esc_html__( 'Allow direct registration', 'hivepress' ),
-						'type'    => 'checkbox',
-						'_order'  => 10,
+						'label'       => esc_html__( 'Registration', 'hivepress' ),
+						'caption'     => esc_html__( 'Allow direct registration', 'hivepress' ),
+						'description' => esc_html__( 'Check this option to allow users to register as vendors without adding a listing first.', 'hivepress' ),
+						'type'        => 'checkbox',
+						'_order'      => 10,
 					],
 				],
 			],
@@ -267,19 +314,45 @@ return [
 				'_order' => 10,
 
 				'fields' => [
-					'user_display_name' => [
+					'user_enable_display'    => [
+						'label'   => hivepress()->translator->get_string( 'display_noun' ),
+						'caption' => esc_html__( 'Display profiles on the front-end', 'hivepress' ),
+						'type'    => 'checkbox',
+						'_order'  => 10,
+					],
+
+					'user_display_online'    => [
+						'caption' => esc_html__( 'Display online status for users', 'hivepress' ),
+						'type'    => 'checkbox',
+						'_parent' => 'user_enable_display',
+						'_order'  => 20,
+					],
+
+					'user_display_name'      => [
 						'label'    => esc_html_x( 'Display Name', 'noun', 'hivepress' ),
 						'type'     => 'select',
 						'default'  => 'first_name',
 						'required' => true,
-						'_order'   => 10,
+						'_order'   => 30,
 
 						'options'  => [
-							'username'   => esc_html__( 'Username', 'hivepress' ),
-							'first_name' => esc_html__( 'First Name', 'hivepress' ),
-							'last_name'  => esc_html__( 'Last Name', 'hivepress' ),
-							'full_name'  => esc_html__( 'Full Name', 'hivepress' ),
+							'username'         => esc_html__( 'Username', 'hivepress' ),
+							'first_name'       => esc_html__( 'First Name', 'hivepress' ),
+							'first_name_extra' => esc_html__( 'First Name and First Letter of Last Name', 'hivepress' ),
+							'last_name'        => esc_html__( 'Last Name', 'hivepress' ),
+							'last_name_extra'  => esc_html__( 'First Letter of First Name and Last Name', 'hivepress' ),
+							'full_name'        => esc_html__( 'Full Name', 'hivepress' ),
 						],
+					],
+
+					'user_placeholder_image' => [
+						'label'       => hivepress()->translator->get_string( 'placeholder_image' ),
+						'caption'     => hivepress()->translator->get_string( 'select_image' ),
+						'description' => hivepress()->translator->get_string( 'select_image_to_display_if_no_image' ),
+						'type'        => 'attachment_select',
+						'formats'     => [ 'jpg', 'jpeg', 'png' ],
+						'_parent'     => 'user_enable_display',
+						'_order'      => 40,
 					],
 				],
 			],
@@ -333,6 +406,14 @@ return [
 						'_parent'     => 'user_enable_registration',
 						'_order'      => 50,
 					],
+
+					'user_allow_deletion'          => [
+						'caption' => esc_html__( 'Allow users to delete their accounts', 'hivepress' ),
+						'type'    => 'checkbox',
+						'default' => true,
+						'_parent' => 'user_enable_registration',
+						'_order'  => 60,
+					],
 				],
 			],
 		],
@@ -365,7 +446,7 @@ return [
 					],
 
 					'recaptcha_secret_key' => [
-						'label'      => esc_html__( 'Secret Key', 'hivepress' ),
+						'label'      => hivepress()->translator->get_string( 'secret_key' ),
 						'type'       => 'text',
 						'max_length' => 256,
 						'_parent'    => 'recaptcha_forms[]',
@@ -385,12 +466,21 @@ return [
 				'_order' => 1000,
 
 				'fields' => [
-					'hivepress_license_key' => [
+					'hivepress_allow_tracking' => [
+						'label'       => esc_html__( 'Usage Tracking', 'hivepress' ),
+						'caption'     => esc_html__( 'Allow usage tracking', 'hivepress' ),
+						/* translators: %s: terms URL. */
+						'description' => sprintf( hp\sanitize_html( __( 'Check this option to allow tracking <a href="%s" target="_blank">non-sensitive usage data</a> and help us make HivePress better.', 'hivepress' ) ), 'https://hivepress.io/usage-tracking/' ),
+						'type'        => 'checkbox',
+						'_order'      => 10,
+					],
+
+					'hivepress_license_key'    => [
 						'label'       => esc_html__( 'License Keys', 'hivepress' ),
 						'description' => esc_html__( 'Please enter the license keys for purchased themes and extensions, each key on a new line.', 'hivepress' ),
 						'type'        => 'textarea',
 						'max_length'  => 2048,
-						'_order'      => 10,
+						'_order'      => 20,
 					],
 				],
 			],

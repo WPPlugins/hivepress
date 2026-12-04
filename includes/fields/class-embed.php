@@ -55,13 +55,34 @@ class Embed extends URL {
 	 * @return mixed
 	 */
 	public function get_display_value() {
+		global $wp_embed;
+
 		if ( ! is_null( $this->value ) ) {
-			$embed = wp_oembed_get( $this->value );
+			$embed = $wp_embed->shortcode( [], $this->value );
 
 			if ( $embed ) {
-				return $embed;
+
+				// @todo ensure it runs before rendering template.
+				wp_enqueue_style( 'wp-block-embed' );
+
+				return hp\encode_shortcodes( $embed );
 			}
 		}
+	}
+
+	/**
+	 * Escapes field value for display.
+	 *
+	 * @param mixed $value Field value.
+	 * @param bool  $raw Is raw value?
+	 * @return mixed
+	 */
+	protected function escape_display_value( $value, $raw = false ) {
+		if ( ! $raw ) {
+			return $value;
+		}
+
+		return parent::escape_display_value( $value, $raw );
 	}
 
 	/**

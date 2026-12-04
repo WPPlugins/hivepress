@@ -25,9 +25,10 @@ class Regex extends Text {
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
 			[
-				'label'      => null,
-				'filterable' => false,
-				'sortable'   => false,
+				'label'       => null,
+				'filterable'  => false,
+				'sortable'    => false,
+				'prefillable' => false,
 			],
 			$meta
 		);
@@ -57,9 +58,20 @@ class Regex extends Text {
 	protected function normalize() {
 		Field::normalize();
 
-		if ( ! is_null( $this->value ) ) {
-			$this->value = trim( addcslashes( trim( $this->value ), '/' ), '^$' );
+		if ( ! is_null( $this->value ) && ! is_scalar( $this->value ) ) {
+			$this->value = null;
 		}
+
+		if ( ! is_null( $this->value ) ) {
+			$this->value = trim( preg_replace( '#(?<!\\\\)/#', '\\/', trim( $this->value ) ), '^$' );
+		}
+	}
+
+	/**
+	 * Sanitizes field value.
+	 */
+	protected function sanitize() {
+		$this->value = sanitize_text_field( $this->value );
 	}
 
 	/**
@@ -69,8 +81,7 @@ class Regex extends Text {
 	 */
 	public function validate() {
 		if ( parent::validate() && ! is_null( $this->value ) && @preg_match( '/^' . $this->value . '$/', '' ) === false ) {
-			/* translators: %s: field label. */
-			$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
+			$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->get_label( true ) ) );
 		}
 
 		return empty( $this->errors );

@@ -159,6 +159,15 @@ abstract class Email {
 	}
 
 	/**
+	 * Gets email tokens.
+	 *
+	 * @return array
+	 */
+	final public function get_tokens() {
+		return $this->tokens;
+	}
+
+	/**
 	 * Sends email.
 	 *
 	 * @return bool
@@ -199,6 +208,6 @@ abstract class Email {
 		) )->render();
 
 		// Send email.
-		return wp_mail( $this->recipient, $this->subject, $content, $headers );
+		return wp_mail( $this->recipient, hp\decode_shortcodes( $this->subject ), $content, $headers );
 	}
 }

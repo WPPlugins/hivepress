@@ -18,12 +18,13 @@ return [
 
 		'fields'  => [
 			'template' => [
-				'label'    => esc_html__( 'Template', 'hivepress' ),
-				'type'     => 'select',
-				'options'  => 'templates',
-				'required' => true,
-				'_alias'   => 'post_name',
-				'_order'   => 10,
+				'label'       => esc_html__( 'Template', 'hivepress' ),
+				'description' => esc_html__( 'Choose a page to override its default layout with this template.', 'hivepress' ),
+				'type'        => 'select',
+				'options'     => 'templates',
+				'required'    => true,
+				'_alias'      => 'post_name',
+				'_order'      => 10,
 			],
 		],
 	],
@@ -34,12 +35,13 @@ return [
 
 		'fields' => [
 			'event' => [
-				'label'    => esc_html__( 'Event', 'hivepress' ),
-				'type'     => 'select',
-				'options'  => 'emails',
-				'required' => true,
-				'_alias'   => 'post_name',
-				'_order'   => 10,
+				'label'       => esc_html__( 'Event', 'hivepress' ),
+				'description' => esc_html__( 'Choose an event to override its default email notification with this one.', 'hivepress' ),
+				'type'        => 'select',
+				'options'     => 'emails',
+				'required'    => true,
+				'_alias'      => 'post_name',
+				'_order'      => 10,
 			],
 		],
 	],
@@ -51,9 +53,10 @@ return [
 	],
 
 	'listing_settings'          => [
-		'title'  => hivepress()->translator->get_string( 'settings' ),
-		'screen' => 'listing',
-		'model'  => 'listing',
+		'title'       => hivepress()->translator->get_string( 'settings' ),
+		'screen'      => 'listing',
+		'model'       => 'listing',
+		'_capability' => 'edit_others_posts',
 
 		'fields' => [
 			'vendor'        => [
@@ -83,8 +86,7 @@ return [
 			'featured_time' => [
 				'label'       => esc_html__( 'Featuring Date', 'hivepress' ),
 				'description' => hivepress()->translator->get_string( 'set_date_on_which_listing_not_featured' ),
-				'type'        => 'date',
-				'format'      => 'U',
+				'type'        => 'timestamp',
 				'_parent'     => 'featured',
 				'_order'      => 40,
 			],
@@ -92,8 +94,7 @@ return [
 			'expired_time'  => [
 				'label'       => hivepress()->translator->get_string( 'expiration_date' ),
 				'description' => hivepress()->translator->get_string( 'set_date_on_which_listing_expired' ),
-				'type'        => 'date',
-				'format'      => 'U',
+				'type'        => 'timestamp',
 				'_order'      => 50,
 			],
 		],
@@ -121,8 +122,8 @@ return [
 
 		'fields' => [
 			'image'                 => [
-				'label'   => esc_html__( 'Image', 'hivepress' ),
-				'caption' => esc_html__( 'Select Image', 'hivepress' ),
+				'label'   => hivepress()->translator->get_string( 'image' ),
+				'caption' => hivepress()->translator->get_string( 'select_image' ),
 				'type'    => 'attachment_select',
 				'formats' => [ 'jpg', 'jpeg', 'png' ],
 				'_order'  => 10,
@@ -146,10 +147,26 @@ return [
 		],
 	],
 
+	'vendor_category_settings'  => [
+		'screen' => 'vendor_category',
+
+		'fields' => [
+			'sort_order' => [
+				'label'     => hivepress()->translator->get_string( 'sort_order' ),
+				'type'      => 'number',
+				'min_value' => 0,
+				'default'   => 0,
+				'required'  => true,
+				'_order'    => 10,
+			],
+		],
+	],
+
 	'vendor_settings'           => [
-		'title'  => hivepress()->translator->get_string( 'settings' ),
-		'screen' => 'vendor',
-		'model'  => 'vendor',
+		'title'       => hivepress()->translator->get_string( 'settings' ),
+		'screen'      => 'vendor',
+		'model'       => 'vendor',
+		'_capability' => 'edit_others_posts',
 
 		'fields' => [
 			'user'     => [
@@ -167,6 +184,21 @@ return [
 				'caption' => hivepress()->translator->get_string( 'mark_vendor_as_verified' ),
 				'type'    => 'checkbox',
 				'_order'  => 20,
+			],
+		],
+	],
+
+	'user_settings'             => [
+		'title'  => hivepress()->translator->get_string( 'settings' ),
+		'screen' => 'user',
+		'model'  => 'user',
+
+		'fields' => [
+			'verified' => [
+				'label'   => esc_html_x( 'Verified', 'user', 'hivepress' ),
+				'caption' => esc_html__( 'Mark this user as verified', 'hivepress' ),
+				'type'    => 'checkbox',
+				'_order'  => 10,
 			],
 		],
 	],

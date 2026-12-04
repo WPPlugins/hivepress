@@ -53,12 +53,13 @@ class Number extends Field {
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
 			[
-				'label'      => esc_html__( 'Number', 'hivepress' ),
-				'type'       => 'DECIMAL',
-				'filterable' => true,
-				'sortable'   => true,
+				'label'       => esc_html__( 'Number', 'hivepress' ),
+				'type'        => 'DECIMAL',
+				'filterable'  => true,
+				'sortable'    => true,
+				'prefillable' => true,
 
-				'settings'   => [
+				'settings'    => [
 					'placeholder' => [
 						'label'      => esc_html__( 'Placeholder', 'hivepress' ),
 						'type'       => 'text',
@@ -131,6 +132,10 @@ class Number extends Field {
 			$attributes['required'] = true;
 		}
 
+		// Set component.
+		$attributes['data-component'] = 'number';
+
+		// Set attributes.
 		$this->attributes = hp\merge_arrays( $this->attributes, $attributes );
 
 		parent::boot();
@@ -144,6 +149,17 @@ class Number extends Field {
 	public function get_display_value() {
 		if ( ! is_null( $this->value ) ) {
 			return hp\format_number( $this->value, $this->decimals );
+		}
+	}
+
+	/**
+	 * Adds SQL filter.
+	 */
+	protected function add_filter() {
+		parent::add_filter();
+
+		if ( $this->decimals ) {
+			$this->filter['type'] .= '(10,' . $this->decimals . ')';
 		}
 	}
 

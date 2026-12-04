@@ -18,6 +18,22 @@ defined( 'ABSPATH' ) || exit;
 class Listing_View_Block extends Template {
 
 	/**
+	 * Class initializer.
+	 *
+	 * @param array $meta Class meta values.
+	 */
+	public static function init( $meta = [] ) {
+		$meta = hp\merge_arrays(
+			[
+				'model' => 'listing',
+			],
+			$meta
+		);
+
+		parent::init( $meta );
+	}
+
+	/**
 	 * Class constructor.
 	 *
 	 * @param array $args Template arguments.
@@ -123,6 +139,13 @@ class Listing_View_Block extends Template {
 										'area'    => 'view_block_secondary',
 										'columns' => 2,
 										'_order'  => 30,
+									],
+
+									'listing_attributes_ternary' => [
+										'type'   => 'attributes',
+										'model'  => 'listing',
+										'area'   => 'view_block_ternary',
+										'_order' => 40,
 									],
 								],
 							],

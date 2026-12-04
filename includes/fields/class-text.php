@@ -53,6 +53,13 @@ class Text extends Field {
 	protected $html = false;
 
 	/**
+	 * Escape text with slashes?
+	 *
+	 * @var bool
+	 */
+	protected $slash = false;
+
+	/**
 	 * Make text read-only?
 	 *
 	 * @var bool
@@ -67,11 +74,12 @@ class Text extends Field {
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
 			[
-				'label'      => esc_html__( 'Text', 'hivepress' ),
-				'filterable' => true,
-				'sortable'   => true,
+				'label'       => esc_html__( 'Text', 'hivepress' ),
+				'filterable'  => true,
+				'sortable'    => true,
+				'prefillable' => true,
 
-				'settings'   => [
+				'settings'    => [
 					'placeholder' => [
 						'label'      => esc_html__( 'Placeholder', 'hivepress' ),
 						'type'       => 'text',
@@ -94,10 +102,11 @@ class Text extends Field {
 					],
 
 					'pattern'     => [
-						'label'      => esc_html__( 'Regex Pattern', 'hivepress' ),
-						'type'       => 'regex',
-						'max_length' => 256,
-						'_order'     => 130,
+						'label'       => esc_html__( 'Regex Pattern', 'hivepress' ),
+						'description' => esc_html__( 'Set a regular expression pattern to validate the field value.', 'hivepress' ),
+						'type'        => 'regex',
+						'max_length'  => 256,
+						'_order'      => 130,
 					],
 				],
 			],
@@ -136,7 +145,7 @@ class Text extends Field {
 		// Set readonly flag.
 		if ( $this->readonly ) {
 			$attributes['readonly'] = true;
-			$attributes['title']    = esc_html__( 'Click to copy', 'hivepress' );
+			$attributes['title']    = hivepress()->translator->get_string( 'click_to_copy' );
 
 			$this->statuses['optional'] = null;
 		}
@@ -171,8 +180,16 @@ class Text extends Field {
 	protected function normalize() {
 		parent::normalize();
 
+		if ( ! is_null( $this->value ) && ! is_scalar( $this->value ) ) {
+			$this->value = null;
+		}
+
 		if ( ! is_null( $this->value ) ) {
 			$this->value = trim( wp_unslash( $this->value ) );
+
+			if ( $this->slash ) {
+				$this->value = wp_slash( $this->value );
+			}
 		}
 	}
 
@@ -181,12 +198,35 @@ class Text extends Field {
 	 */
 	protected function sanitize() {
 		if ( empty( $this->html ) ) {
-			$this->value = sanitize_text_field( $this->value );
+			$this->value = hp\encode_shortcodes( sanitize_text_field( $this->value ) );
 		} elseif ( is_array( $this->html ) ) {
 			$this->value = wp_kses( $this->value, $this->html );
 		} else {
-			$this->value = wp_kses( $this->value, 'post' );
+			$tags = wp_kses_allowed_html( 'post' );
+
+			foreach ( $tags as $tag => $attributes ) {
+				if ( is_array( $attributes ) ) {
+					unset( $tags[ $tag ]['data-*'] );
+				}
+			}
+
+			$this->value = wp_kses( $this->value, $tags );
 		}
+	}
+
+	/**
+	 * Escapes field value for display.
+	 *
+	 * @param mixed $value Field value.
+	 * @param bool  $raw Is raw value?
+	 * @return mixed
+	 */
+	protected function escape_display_value( $value, $raw = false ) {
+		if ( empty( $this->html ) && is_scalar( $value ) ) {
+			$value = esc_html( $value );
+		}
+
+		return $value;
 	}
 
 	/**
@@ -196,19 +236,18 @@ class Text extends Field {
 	 */
 	public function validate() {
 		if ( parent::validate() && ! is_null( $this->value ) ) {
-			if ( ! is_null( $this->min_length ) && mb_strlen( $this->value ) < $this->min_length ) {
-				/* translators: 1: field label, 2: length. */
-				$this->add_errors( sprintf( esc_html__( '"%1$s" should be at least %2$s characters long.', 'hivepress' ), $this->get_label( true ), number_format_i18n( $this->min_length ) ) );
+			$length = mb_strlen( $this->slash ? wp_unslash( $this->value ) : $this->value );
+
+			if ( ! is_null( $this->min_length ) && $length < $this->min_length ) {
+				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_shorter_than_n_characters' ), $this->get_label( true ), number_format_i18n( $this->min_length ) ) );
 			}
 
-			if ( ! is_null( $this->max_length ) && mb_strlen( $this->value ) > $this->max_length ) {
-				/* translators: 1: field label, 2: length. */
-				$this->add_errors( sprintf( esc_html__( '"%1$s" can\'t be longer than %2$s characters.', 'hivepress' ), $this->get_label( true ), number_format_i18n( $this->max_length ) ) );
+			if ( ! is_null( $this->max_length ) && $length > $this->max_length ) {
+				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_longer_than_n_characters' ), $this->get_label( true ), number_format_i18n( $this->max_length ) ) );
 			}
 
 			if ( ! is_null( $this->pattern ) && ! preg_match( '/^' . $this->pattern . '$/', $this->value ) ) {
-				/* translators: %s: field label. */
-				$this->add_errors( sprintf( esc_html__( '"%s" field contains an invalid value.', 'hivepress' ), $this->get_label( true ) ) );
+				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->get_label( true ) ) );
 			}
 		}
 

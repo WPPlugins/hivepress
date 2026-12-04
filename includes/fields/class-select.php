@@ -25,11 +25,25 @@ class Select extends Field {
 	protected $placeholder;
 
 	/**
+	 * Displayed option format.
+	 *
+	 * @var string
+	 */
+	protected $display_format;
+
+	/**
 	 * Selectable options.
 	 *
 	 * @var array
 	 */
 	protected $options = [];
+
+	/**
+	 * Disable parent options?
+	 *
+	 * @var bool
+	 */
+	protected $parent_disabled = false;
 
 	/**
 	 * Allow selecting multiple options?
@@ -78,6 +92,20 @@ class Select extends Field {
 						'_order'     => 100,
 					],
 
+					// @todo remove prefix from parent.
+					'display_format'  => [
+						'label'       => ' ',
+						'statuses'    => [ 'optional' => null ],
+						'description' => esc_html__( 'Set the option display format.', 'hivepress' ) . ' ' . sprintf( hivepress()->translator->get_string( 'these_tokens_are_available' ), '%label%, %icon%, %slug%, %id%' ),
+						'type'        => 'textarea',
+						'default'     => '%label%,',
+						'max_length'  => 2048,
+						'html'        => true,
+						'_context'    => 'display',
+						'_parent'     => 'edit_field_multiple',
+						'_order'      => 101,
+					],
+
 					'multiple'        => [
 						'label'   => esc_html_x( 'Multiple', 'selection', 'hivepress' ),
 						'caption' => esc_html__( 'Allow multiple selection', 'hivepress' ),
@@ -95,6 +123,12 @@ class Select extends Field {
 						'_order'    => 110,
 					],
 
+					'source'          => [
+						'type'     => 'url',
+						'_context' => 'edit',
+						'_order'   => 115,
+					],
+
 					'options'         => [
 						'label'    => esc_html__( 'Options', 'hivepress' ),
 						'type'     => 'select',
@@ -106,12 +140,13 @@ class Select extends Field {
 
 					// @todo remove prefix from parent.
 					'filter_operator' => [
-						'label'    => esc_html__( 'Options', 'hivepress' ),
-						'caption'  => esc_html__( 'Search any of the selected options', 'hivepress' ),
-						'type'     => 'checkbox',
-						'_context' => 'search',
-						'_parent'  => 'search_field_multiple',
-						'_order'   => 130,
+						'label'       => esc_html__( 'Options', 'hivepress' ),
+						'caption'     => esc_html__( 'Search any of the selected options', 'hivepress' ),
+						'description' => esc_html__( 'Check this option to match any selected choice rather than all choices at once.', 'hivepress' ),
+						'type'        => 'checkbox',
+						'_context'    => 'search',
+						'_parent'     => 'search_field_multiple',
+						'_order'      => 130,
 					],
 				],
 			],
@@ -145,9 +180,23 @@ class Select extends Field {
 			$attributes['data-placeholder'] = $this->placeholder;
 		}
 
-		// Set disabled flag.
+		// Set disabled flags.
 		if ( $this->disabled ) {
 			$attributes['disabled'] = true;
+		}
+
+		if ( $this->parent_disabled ) {
+			foreach ( $this->options as $value => $parent ) {
+				foreach ( $this->options as $child ) {
+					if ( hp\get_array_value( $child, 'parent' ) === $value ) {
+						if ( is_array( $parent ) ) {
+							$this->options[ $value ]['disabled'] = true;
+						}
+
+						break;
+					}
+				}
+			}
 		}
 
 		// Set required flag.
@@ -168,6 +217,15 @@ class Select extends Field {
 		$this->attributes = hp\merge_arrays( $this->attributes, $attributes );
 
 		parent::boot();
+	}
+
+	/**
+	 * Gets selectable options.
+	 *
+	 * @return array
+	 */
+	public function get_options() {
+		return $this->options;
 	}
 
 	/**
@@ -202,22 +260,70 @@ class Select extends Field {
 	 */
 	public function get_display_value() {
 		if ( ! is_null( $this->value ) ) {
-			$labels = [];
 
-			foreach ( (array) $this->value as $value ) {
-				$label = hp\get_array_value( $this->options, $value );
+			// Get options.
+			$options = array_intersect_key( $this->options, array_flip( (array) $this->value ) );
 
-				if ( is_array( $label ) ) {
-					$label = hp\get_array_value( $label, 'label' );
+			foreach ( $options as $index => $option ) {
+
+				// Convert option.
+				if ( ! is_array( $option ) ) {
+					$option = [
+						'label' => $option,
+					];
+				} else {
+					unset( $option['parent'] );
 				}
 
-				if ( strlen( $label ) ) {
-					$labels[] = $label;
+				// Check label.
+				if ( ! strlen( hp\get_array_value( $option, 'label', '' ) ) ) {
+					unset( $options[ $index ] );
+
+					continue;
 				}
+
+				// Add tokens.
+				if ( isset( $option['slug'] ) ) {
+					$option['id'] = $index;
+				}
+
+				if ( isset( $option['icon'] ) ) {
+					$option['icon'] = '<i class="hp-icon fas fa-fw fa-' . esc_attr( $option['icon'] ) . '"></i>';
+				}
+
+				// Update option.
+				$options[ $index ] = $option;
 			}
 
-			if ( $labels ) {
-				return implode( ', ', $labels );
+			if ( $options ) {
+				$output = '';
+
+				if ( $this->display_format ) {
+					$display_format = $this->display_format;
+
+					// Check comma.
+					$has_comma = substr( $display_format, -1 ) === ',';
+
+					if ( $has_comma ) {
+						$display_format .= ' ';
+					}
+
+					// Render options.
+					foreach ( $options as $option ) {
+						$output .= hp\replace_tokens( array_merge( $this->context, $option ), $display_format, true );
+					}
+
+					// Trim comma.
+					if ( $has_comma ) {
+						$output = rtrim( $output, ', ' );
+					}
+				} else {
+
+					// Render options.
+					$output = implode( ', ', array_column( $options, 'label' ) );
+				}
+
+				return $output;
 			}
 		}
 	}
@@ -283,13 +389,26 @@ class Select extends Field {
 	 */
 	public function validate() {
 		if ( parent::validate() && ! is_null( $this->value ) ) {
-			if ( count( array_intersect( (array) $this->value, array_keys( $this->options ) ) ) !== count( (array) $this->value ) ) {
+			$options = array_intersect_key( $this->options, array_flip( (array) $this->value ) );
+
+			if ( count( $options ) !== count( (array) $this->value ) || array_filter(
+				array_map(
+					function( $option ) {
+						return hp\get_array_value( $option, 'disabled' );
+					},
+					$options
+				)
+			) ) {
 				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_invalid_value' ), $this->get_label( true ) ) );
 			}
 
-			if ( $this->multiple && $this->max_values && count( (array) $this->value ) > $this->max_values ) {
+			if ( $this->multiple && $this->max_values && count( $options ) > $this->max_values ) {
 				$this->add_errors( sprintf( hivepress()->translator->get_string( 'field_contains_too_many_values' ), $this->get_label( true ) ) );
 			}
+		}
+
+		if ( isset( $this->errors['required'] ) && ! $this->options ) {
+			unset( $this->errors['required'] );
 		}
 
 		return empty( $this->errors );
@@ -353,13 +472,30 @@ class Select extends Field {
 		// Render options.
 		foreach ( $options as $value => $label ) {
 
+			// Get attributes.
+			$attributes = [
+				'value' => $value,
+			];
+
+			if ( $level ) {
+				$attributes['data-level'] = $level;
+
+				$attributes['data-parent'] = hp\get_array_value( $label, 'parent' );
+			}
+
+			if ( hp\get_array_value( $label, 'disabled' ) ) {
+				$attributes['disabled'] = true;
+			} elseif ( in_array( $value, (array) $this->value, true ) ) {
+				$attributes['selected'] = true;
+			}
+
 			// Get label.
 			if ( is_array( $label ) ) {
 				$label = hp\get_array_value( $label, 'label', $value );
 			}
 
 			// Render option.
-			$output .= '<option value="' . esc_attr( $value ) . '" data-level=' . esc_attr( $level ) . ' ' . ( in_array( $value, (array) $this->value, true ) ? 'selected' : '' ) . '>' . esc_html( $label ) . '</option>';
+			$output .= '<option ' . hp\html_attributes( $attributes ) . '>' . esc_html( $label ) . '</option>';
 
 			// Render child options.
 			$output .= $this->render_options( $value, $level + 1 );

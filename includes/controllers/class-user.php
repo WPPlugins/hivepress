@@ -153,10 +153,11 @@ final class User extends Controller {
 					 * )
 					 */
 					'user_update_action'           => [
-						'base'   => 'user_resource',
-						'method' => 'POST',
-						'action' => [ $this, 'update_user' ],
-						'rest'   => true,
+						'base'     => 'user_resource',
+						'method'   => 'POST',
+						'action'   => [ $this, 'update_user' ],
+						'throttle' => 20,
+						'rest'     => true,
 					],
 
 					/**
@@ -169,10 +170,11 @@ final class User extends Controller {
 					 * )
 					 */
 					'user_delete_action'           => [
-						'base'   => 'user_resource',
-						'method' => 'DELETE',
-						'action' => [ $this, 'delete_user' ],
-						'rest'   => true,
+						'base'     => 'user_resource',
+						'method'   => 'DELETE',
+						'action'   => [ $this, 'delete_user' ],
+						'throttle' => 10,
+						'rest'     => true,
 					],
 
 					'user_account_page'            => [
@@ -216,6 +218,19 @@ final class User extends Controller {
 						'path'     => '/settings',
 						'redirect' => [ $this, 'redirect_user_edit_settings_page' ],
 						'action'   => [ $this, 'render_user_edit_settings_page' ],
+					],
+
+					'user_view_page'               => [
+						'path'     => '/user/(?P<username>[A-Za-z0-9 _.\-@]+)',
+						'title'    => [ $this, 'get_user_view_title' ],
+						'action'   => [ $this, 'render_user_view_page' ],
+
+						'redirect' => [
+							[
+								'callback' => [ $this, 'redirect_user_view_page' ],
+								'_order'   => 5,
+							],
+						],
 					],
 				],
 			],
@@ -326,7 +341,12 @@ final class User extends Controller {
 		}
 
 		// Register user.
-		$user = ( new Models\User() )->fill(
+		$user = new Models\User();
+
+		// @todo remove temporary fix when updated.
+		$user->set_id( null );
+
+		$user->fill(
 			array_merge(
 				$form->get_values(),
 				[
@@ -356,7 +376,7 @@ final class User extends Controller {
 			update_user_meta( $user->get_id(), 'hp_email_verify_key', $email_key );
 
 			// Set email redirect.
-			$email_redirect = wp_validate_redirect( $form->get_value( '_redirect' ) );
+			$email_redirect = wp_validate_redirect( (string) $form->get_value( '_redirect' ) );
 
 			if ( $email_redirect ) {
 				update_user_meta( $user->get_id(), 'hp_email_verify_redirect', $email_redirect );
@@ -649,6 +669,38 @@ final class User extends Controller {
 			}
 		}
 
+		// Check email.
+		if ( get_option( 'hp_user_verify_email' ) && $form->get_value( 'email' ) !== $user->get_email() ) {
+
+			// Set email key.
+			$email_key = md5( $form->get_value( 'email' ) . time() . wp_rand() );
+
+			update_user_meta( $user->get_id(), 'hp_email_verify_key', $email_key );
+			update_user_meta( $user->get_id(), 'hp_email_verify_address', $form->get_value( 'email' ) );
+
+			// Send email.
+			( new Emails\User_Email_Verify(
+				[
+					'recipient' => $form->get_value( 'email' ),
+
+					'tokens'    => [
+						'user'             => $user,
+						'user_name'        => $user->get_display_name(),
+						'email_verify_url' => hivepress()->router->get_url(
+							'user_email_verify_page',
+							[
+								'username'         => $user->get_username(),
+								'email_verify_key' => $email_key,
+							]
+						),
+					],
+				]
+			) )->send();
+
+			// Set old email.
+			$form->set_value( 'email', $user->get_email() );
+		}
+
 		// Update user.
 		$user->fill( $form->get_values() );
 
@@ -675,6 +727,11 @@ final class User extends Controller {
 		// Check authentication.
 		if ( ! is_user_logged_in() ) {
 			return hp\rest_error( 401 );
+		}
+
+		// Check settings.
+		if ( ! get_option( 'hp_user_allow_deletion', true ) ) {
+			return hp\rest_error( 403 );
 		}
 
 		// Get user.
@@ -704,6 +761,18 @@ final class User extends Controller {
 			// Clear authentication.
 			wp_clear_auth_cookie();
 		}
+
+		// Send email.
+		( new Emails\User_Delete(
+			[
+				'recipient' => $user->get_email(),
+
+				'tokens'    => [
+					'user'      => $user,
+					'user_name' => $user->get_display_name(),
+				],
+			]
+		) )->send();
 
 		// Delete user.
 		if ( ! $user->delete() ) {
@@ -821,8 +890,8 @@ final class User extends Controller {
 		}
 
 		// Get username and email key.
-		$username  = sanitize_user( hp\get_array_value( $_GET, 'username' ) );
-		$email_key = sanitize_key( hp\get_array_value( $_GET, 'email_verify_key' ) );
+		$username  = sanitize_user( hp\get_array_value( $_GET, 'username' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified with the secret email verification key sent by email instead of a nonce.
+		$email_key = sanitize_key( hp\get_array_value( $_GET, 'email_verify_key' ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified with the secret email verification key sent by email instead of a nonce.
 
 		if ( ! $username || ! $email_key ) {
 			return true;
@@ -837,7 +906,29 @@ final class User extends Controller {
 		}
 
 		// Delete email key.
-		delete_user_meta( $user->ID, 'hp_email_verify_key' );
+		if ( ! delete_user_meta( $user->ID, 'hp_email_verify_key', $email_key ) ) {
+			return true;
+		}
+
+		if ( is_email( $user->hp_email_verify_address ) ) {
+
+			// Set new email.
+			wp_update_user(
+				[
+					'ID'         => $user->ID,
+					'user_email' => $user->hp_email_verify_address,
+				]
+			);
+
+			// Delete new email.
+			delete_user_meta( $user->ID, 'hp_email_verify_address' );
+
+			// Redirect user.
+			return hivepress()->router->get_url( 'user_edit_settings_page' );
+		}
+
+		// Verify user.
+		do_action( 'hivepress/v1/models/user/verify', $user->ID, [] );
 
 		// Check authentication.
 		if ( is_user_logged_in() ) {
@@ -849,7 +940,7 @@ final class User extends Controller {
 
 		wp_set_auth_cookie( $user->ID, true );
 
-		do_action( 'wp_login', $user->user_login, $user );
+		do_action( 'wp_login', $user->user_login, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook, fired after logging in like wp_signon() does.
 
 		// Redirect user.
 		$redirect = $user->hp_email_verify_redirect;
@@ -901,6 +992,87 @@ final class User extends Controller {
 
 				'context'  => [
 					'user' => hivepress()->request->get_user(),
+				],
+			]
+		) )->render();
+	}
+
+	/**
+	 * Gets user view title.
+	 *
+	 * @return string
+	 */
+	public function get_user_view_title() {
+		$title = null;
+
+		// Get user.
+		$user = Models\User::query()->filter(
+			[
+				'username' => hivepress()->request->get_param( 'username' ),
+			]
+		)->get_first();
+
+		if ( $user ) {
+			/* translators: %s: user name. */
+			$title = sprintf( esc_html__( 'Profile of %s', 'hivepress' ), $user->get_display_name() );
+		}
+
+		// Set request context.
+		hivepress()->request->set_context( 'viewed_user', $user );
+
+		return $title;
+	}
+
+	/**
+	 * Redirects user view page.
+	 *
+	 * @return mixed
+	 */
+	public function redirect_user_view_page() {
+
+		// Check settings.
+		if ( ! get_option( 'hp_user_enable_display' ) ) {
+			return true;
+		}
+
+		// Get user.
+		$user = hivepress()->request->get_context( 'viewed_user' );
+
+		if ( ! $user ) {
+			wp_die( esc_html__( 'No users found.', 'hivepress' ) );
+		}
+
+		if ( get_option( 'hp_user_verify_email' ) && get_user_meta( $user->get_id(), 'hp_email_verify_key', true ) ) {
+			return true;
+		}
+
+		// Get vendor ID.
+		$vendor_id = Models\Vendor::query()->filter(
+			[
+				'user'   => $user->get_id(),
+				'status' => 'publish',
+			]
+		)->get_first_id();
+
+		if ( $vendor_id ) {
+			return hivepress()->router->get_url( 'vendor_view_page', [ 'vendor_id' => $vendor_id ] );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Renders user view page.
+	 *
+	 * @return string
+	 */
+	public function render_user_view_page() {
+		return ( new Blocks\Template(
+			[
+				'template' => 'user_view_page',
+
+				'context'  => [
+					'user' => hivepress()->request->get_context( 'viewed_user' ),
 				],
 			]
 		) )->render();

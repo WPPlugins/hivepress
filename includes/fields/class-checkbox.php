@@ -39,8 +39,9 @@ class Checkbox extends Field {
 	public static function init( $meta = [] ) {
 		$meta = hp\merge_arrays(
 			[
-				'label'      => esc_html__( 'Checkbox', 'hivepress' ),
-				'filterable' => true,
+				'label'       => esc_html__( 'Checkbox', 'hivepress' ),
+				'filterable'  => true,
+				'prefillable' => true,
 
 				'settings'   => [
 					'caption' => [
@@ -113,6 +114,10 @@ class Checkbox extends Field {
 	 */
 	protected function normalize() {
 		parent::normalize();
+
+		if ( ! is_null( $this->value ) && ! is_scalar( $this->value ) ) {
+			$this->value = null;
+		}
 
 		if ( ! is_null( $this->value ) ) {
 			$this->value = trim( wp_unslash( $this->value ) );

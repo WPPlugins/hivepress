@@ -82,6 +82,7 @@ class Textarea extends Text {
 					'toolbar3'    => '',
 					'toolbar4'    => '',
 					'elementpath' => false,
+					'wpautop'     => true,
 				];
 			}
 		}
@@ -96,8 +97,27 @@ class Textarea extends Text {
 	 */
 	public function get_display_value() {
 		if ( ! is_null( $this->value ) ) {
-			return make_clickable( apply_filters( 'the_content', $this->value ) );
+
+			// @todo ensure it runs before rendering template.
+			wp_enqueue_style( 'wp-block-embed' );
+
+			return make_clickable( apply_filters( 'the_content', empty( $this->html ) ? esc_html( $this->value ) : $this->value ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core WordPress hook, applies the default content formatting.
 		}
+	}
+
+	/**
+	 * Escapes field value for display.
+	 *
+	 * @param mixed $value Field value.
+	 * @param bool  $raw Is raw value?
+	 * @return mixed
+	 */
+	protected function escape_display_value( $value, $raw = false ) {
+		if ( ! $raw ) {
+			return $value;
+		}
+
+		return parent::escape_display_value( $value, $raw );
 	}
 
 	/**
@@ -105,9 +125,13 @@ class Textarea extends Text {
 	 */
 	protected function sanitize() {
 		if ( empty( $this->html ) ) {
-			$this->value = sanitize_textarea_field( $this->value );
+			$this->value = hp\encode_shortcodes( sanitize_textarea_field( $this->value ) );
 		} else {
 			parent::sanitize();
+
+			if ( true === $this->get_arg( 'editor' ) ) {
+				$this->value = hp\encode_shortcodes( $this->value );
+			}
 		}
 	}
 
@@ -124,7 +148,7 @@ class Textarea extends Text {
 
 			// Render editor.
 			wp_editor(
-				$this->value,
+				(string) $this->value,
 				$this->name,
 				[
 					'textarea_rows' => 5,
@@ -140,7 +164,7 @@ class Textarea extends Text {
 		} else {
 
 			// Render textarea.
-			$output .= '<textarea name="' . esc_attr( $this->name ) . '" ' . hp\html_attributes( $this->attributes ) . '>' . esc_textarea( $this->value ) . '</textarea>';
+			$output .= '<textarea name="' . esc_attr( $this->name ) . '" ' . hp\html_attributes( $this->attributes ) . '>' . esc_textarea( html_entity_decode( is_null( $this->value ) ? '' : $this->value ) ) . '</textarea>';
 		}
 
 		return $output;

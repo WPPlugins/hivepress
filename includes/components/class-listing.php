@@ -193,6 +193,18 @@ final class Listing extends Component {
 		// Get image IDs.
 		$image_ids = $listing->get_images__id();
 
+		if ( get_option( 'hp_listing_allow_video' ) ) {
+			$image_ids = [];
+
+			foreach ( (array) $listing->get_images() as $image ) {
+				if ( strpos( $image->get_mime_type(), 'image' ) === 0 ) {
+					$image_ids[] = $image->get_id();
+
+					break;
+				}
+			}
+		}
+
 		// Set image.
 		if ( $image_ids ) {
 			set_post_thumbnail( $listing->get_id(), hp\get_first_array_value( $image_ids ) );
@@ -247,6 +259,14 @@ final class Listing extends Component {
 							],
 						]
 					) )->send();
+
+					// Get vendor.
+					$vendor = $listing->get_vendor();
+
+					// Delete vendor.
+					if ( $vendor && $vendor->get_status() === 'draft' ) {
+						$vendor->trash();
+					}
 				}
 			}
 		}
@@ -275,7 +295,9 @@ final class Listing extends Component {
 				'status__in'        => [ 'pending', 'publish' ],
 				'expired_time__lte' => time(),
 			]
-		)->get();
+		)->order( 'random' )
+		->limit( 10 )
+		->get();
 
 		// Update expired listings.
 		foreach ( $expired_listings as $listing ) {
@@ -314,7 +336,9 @@ final class Listing extends Component {
 					'status'            => 'draft',
 					'expired_time__lte' => time() - DAY_IN_SECONDS * $storage_period,
 				]
-			)->trash();
+			)->order( 'random' )
+			->limit( 10 )
+			->trash();
 		}
 
 		// Get featured listings.
@@ -323,7 +347,9 @@ final class Listing extends Component {
 				'status__in'         => [ 'draft', 'pending', 'publish' ],
 				'featured_time__lte' => time(),
 			]
-		)->get();
+		)->order( 'random' )
+		->limit( 10 )
+		->get();
 
 		// Update featured listings.
 		foreach ( $featured_listings as $listing ) {
@@ -377,6 +403,8 @@ final class Listing extends Component {
 				// Set placeholder.
 				$placeholder = implode( ', ', array_fill( 0, count( $child_term_ids ), '%d' ) );
 
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Updates the stored term count like _update_post_term_count() does, there is no API for counting across child terms; the placeholder list is generated from %d placeholders.
+
 				// Get count.
 				$count = (int) $wpdb->get_var(
 					$wpdb->prepare(
@@ -390,6 +418,8 @@ final class Listing extends Component {
 
 				// Update count.
 				$wpdb->update( $wpdb->term_taxonomy, [ 'count' => $count ], [ 'term_id' => $parent_term_id ] );
+
+				// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			}
 		}
 	}
@@ -403,6 +433,17 @@ final class Listing extends Component {
 	public function alter_model_fields( $model ) {
 		if ( get_option( 'hp_listing_title_format' ) ) {
 			$model['fields']['title']['required'] = false;
+		}
+
+		if ( get_option( 'hp_listing_allow_video' ) ) {
+			$model['fields']['images'] = hp\merge_arrays(
+				$model['fields']['images'],
+				[
+					'label'   => esc_html__( 'Gallery', 'hivepress' ),
+					'caption' => null,
+					'formats' => [ 'mp4', 'webm', 'ogv' ],
+				]
+			);
 		}
 
 		return $model;
@@ -503,8 +544,8 @@ final class Listing extends Component {
 			$output = '&mdash;';
 
 			// Get name and URL.
-			$name = null;
-			$url  = null;
+			$name = '';
+			$url  = '';
 
 			// Get vendor ID.
 			$vendor_id = wp_get_post_parent_id( $listing_id );
@@ -718,18 +759,16 @@ final class Listing extends Component {
 
 			// Add classes.
 			if ( $classes ) {
-				$blocks = hp\merge_trees(
-					[ 'blocks' => $blocks ],
+				$blocks = hivepress()->template->merge_blocks(
+					$blocks,
 					[
-						'blocks' => [
-							'listing_container' => [
-								'attributes' => [
-									'class' => $classes,
-								],
+						'listing_container' => [
+							'attributes' => [
+								'class' => $classes,
 							],
 						],
 					]
-				)['blocks'];
+				);
 			}
 		}
 

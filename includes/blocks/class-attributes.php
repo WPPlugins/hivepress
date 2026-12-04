@@ -18,6 +18,14 @@ defined( 'ABSPATH' ) || exit;
 class Attributes extends Block {
 
 	/**
+	 * HTML tag.
+	 *
+	 * @todo Remove after changing block to Container.
+	 * @var string
+	 */
+	protected $tag = 'div';
+
+	/**
 	 * Columns number.
 	 *
 	 * @var int
@@ -30,6 +38,13 @@ class Attributes extends Block {
 	 * @var string
 	 */
 	protected $model;
+
+	/**
+	 * Model alias.
+	 *
+	 * @var string
+	 */
+	protected $alias;
 
 	/**
 	 * Display area.
@@ -91,12 +106,17 @@ class Attributes extends Block {
 		$attributes = [];
 
 		// Set class.
-		$attributes['class'] = [];
+		$attributes['class'] = [ 'hp-block' ];
 
 		if ( $this->model ) {
 
+			// Get alias.
+			if ( ! $this->alias ) {
+				$this->alias = $this->model;
+			}
+
 			// Get class.
-			$class = 'hp-' . hp\sanitize_slug( $this->model ) . '__attributes';
+			$class = 'hp-' . hp\sanitize_slug( $this->alias ) . '__attributes';
 
 			$attributes['class'][] = $class;
 
@@ -114,6 +134,11 @@ class Attributes extends Block {
 					$attributes['class'][] = 'hp-widget';
 				}
 			}
+		}
+
+		// @todo remove when implemented globally.
+		if ( 'view_page_primary' === $this->area ) {
+			$attributes['data-block'] = $this->name;
 		}
 
 		$this->attributes = hp\merge_arrays( $this->attributes, $attributes );
@@ -174,10 +199,12 @@ class Attributes extends Block {
 			$column_width = hp\get_column_width( $this->columns );
 
 			// Get field class.
-			$field_class = 'hp-' . hp\sanitize_slug( $this->model ) . '__attribute';
+			$field_class = 'hp-' . hp\sanitize_slug( $this->alias ) . '__attribute';
 
 			// Render attributes.
-			$output .= '<div ' . hp\html_attributes( $this->attributes ) . '>';
+			if ( $this->tag ) {
+				$output .= '<' . esc_attr( $this->tag ) . ' ' . hp\html_attributes( $this->attributes ) . '>';
+			}
 
 			if ( $this->columns > 1 ) {
 				$output .= '<div class="hp-row">';
@@ -201,7 +228,9 @@ class Attributes extends Block {
 				$output .= '</div>';
 			}
 
-			$output .= '</div>';
+			if ( $this->tag ) {
+				$output .= '</' . esc_attr( $this->tag ) . '>';
+			}
 		}
 
 		return $output;
